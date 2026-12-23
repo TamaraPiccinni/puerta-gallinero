@@ -160,8 +160,8 @@ bool fbLogin() {
     }
     h.end();
     tProxLogin = millis() + esperaLogin;
-    Serial.printf("  Reintento en %lu s\n", esperaLogin / 1000);
-    esperaLogin = min(esperaLogin * 2, 15UL * 60 * 1000);
+    Serial.printf("  Reintento en %u s\n", (unsigned)(esperaLogin / 1000));
+    esperaLogin = esperaLogin * 2 > 900000UL ? 900000UL : esperaLogin * 2;
     return false;
   }
   JsonDocument r;
