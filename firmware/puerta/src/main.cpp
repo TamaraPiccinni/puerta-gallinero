@@ -37,9 +37,10 @@ const int PIN_BOTON = 13;      // pulsador manual entre el pin y GND
 const float LATITUD = -31.74, LONGITUD = -64.44, ZONA_HORARIA = -3;
 
 // ---------- Movimiento ----------
-const uint32_t TIEMPO_MAX_MS = 45000;  // corte de seguridad
-const uint32_t GRACIA_MS = 3000;       // al arrancar, el carro tiene 25 mm de juego
-const uint32_t QUIETO_MS = 1500;       // sin cambio de distancia = frenada
+const uint32_t TIEMPO_MAX_MS = 100000; // corte de seguridad (engranajes 32:32, ~70 s de recorrido)
+const uint32_t GRACIA_MS = 6000;       // al arrancar, el carro tiene 25 mm de juego
+const uint32_t QUIETO_MS = 2500;       // sin cambio de distancia = frenada
+const int PWM_ARRANQUE = 140;          // arranca con fuerza para vencer el rozamiento
 const int TOL_MM = 15;
 const int MAX_REINTENTOS = 3;
 
@@ -310,8 +311,8 @@ void arrancar(int dir) {
     return;
   }
   sentido = dir;
-  pwm = 0;
-  PWM_ESCRIBIR(0);
+  pwm = PWM_ARRANQUE;
+  PWM_ESCRIBIR(pwm);
   salidaMotor(dir);
   tInicio = tPaso = tUltCambio = millis();
   mmRef = leerMm();
