@@ -13,9 +13,7 @@ ESP32 en el gallinero ── WiFi de casa ── Foscam 192.168.1.170:88
 2. **Authentication > Método de acceso:** activar **Google** y **Correo electrónico/contraseña**.
 3. **Authentication > Usuarios > Agregar usuario:** crear el usuario del ESP32 (por ejemplo `esp32@gallinero.local` con una clave larga). Copiar su **UID**.
 4. **Realtime Database > Crear base de datos** (ubicación `us-central1`, modo bloqueado).
-5. En la pestaña **Datos** de la base, crear el nodo `permitidos` con:
-   - `UID_DEL_ESP32: true`
-   - `TU_UID: true` (lo muestra la app la primera vez que entrás con Google, en la tarjeta "Falta dar permiso").
+5. En la pestaña **Reglas** de la base, pegar `database.rules.ejemplo.json` con el UID del ESP32 y tu correo de Google, y **Publicar**. Las reglas reales se manejan solo en la consola (no se suben al repo, que es público).
 6. **Configuración del proyecto > General > Tus apps > Web (</>):** registrar la app y copiar `apiKey` y `appId` en `app/config.js`.
 
 ## 2. Publicar la app y las reglas
@@ -28,7 +26,7 @@ firebase login
 firebase deploy
 ```
 
-Eso sube las reglas de la base (`database.rules.json`) y la app (`app/`). La app queda en `https://puerta-gallinero-49555.web.app`. En el celular: abrirla en Chrome, menú de tres puntos > **Agregar a pantalla principal** (o "Instalar app").
+Eso sube la app (`app/`) a Firebase Hosting. La app queda en `https://puerta-gallinero-49555.web.app`. En el celular: abrirla en Chrome, menú de tres puntos > **Agregar a pantalla principal** (o "Instalar app").
 
 ## 3. Avisos por WhatsApp (CallMeBot)
 

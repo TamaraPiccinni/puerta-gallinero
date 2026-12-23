@@ -23,7 +23,7 @@ docs/
   materiales.md           lista de materiales
   impresion.md            qué imprimir, cuántas y con qué ajustes
   app.md                  puesta en marcha de Firebase, la app, Telegram y el firmware
-firebase.json, database.rules.json   publicación y reglas de seguridad de la base
+firebase.json, database.rules.ejemplo.json   publicación de la app y modelo de reglas de la base
 ```
 
 ## Estado

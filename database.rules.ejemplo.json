@@ -1,0 +1,11 @@
+{
+  "rules": {
+    ".read": "auth != null && (auth.uid === 'UID_DEL_ESP32' || (auth.token.email === 'TU_CORREO@gmail.com' && auth.token.email_verified === true))",
+    ".write": "auth != null && (auth.uid === 'UID_DEL_ESP32' || (auth.token.email === 'TU_CORREO@gmail.com' && auth.token.email_verified === true))",
+    "historial": {
+      ".indexOn": [
+        "t"
+      ]
+    }
+  }
+}
