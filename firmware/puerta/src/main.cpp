@@ -151,7 +151,13 @@ bool fbLogin() {
   int code = h.POST(cuerpo);
   if (code != 200) {
     Serial.printf("Firebase: no pude iniciar sesion (%d)\n", code);
+    if (code > 0) {
+      JsonDocument e;
+      deserializeJson(e, h.getString());
+      Serial.printf("  Motivo: %s\n", (const char*)(e["error"]["message"] | "desconocido"));
+    }
     h.end();
+    delay(5000);
     return false;
   }
   JsonDocument r;
