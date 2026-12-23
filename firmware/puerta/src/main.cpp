@@ -61,6 +61,7 @@ struct Config {
   bool usarBidon = false;
   bool usarBebedero = false;
   int umbralBebedero = 400;
+  String camIp = CAM_IP;   // el router de Starlink no permite reservar IP
 } cfg;
 
 enum Estado { DESCONOCIDA, ABIERTA, CERRADA, SUBIENDO, BAJANDO, DETENIDA, TRABADA };
@@ -188,16 +189,25 @@ void registrar(const String& txt) {
   fb("POST", "/historial", b);
 }
 
-void alerta(const String& txt) {
-  registrar(txt);
-  if (strlen(TG_TOKEN) == 0 || WiFi.status() != WL_CONNECTED) return;
+void avisoHttp(const String& url) {
   WiFiClientSecure c;
   c.setInsecure();
   HTTPClient h;
-  h.begin(c, String("https://api.telegram.org/bot") + TG_TOKEN + "/sendMessage?chat_id=" + TG_CHAT_ID +
-                 "&text=" + urlEncode("Gallinero: " + txt));
-  h.GET();
+  h.setTimeout(10000);
+  h.begin(c, url);
+  int code = h.GET();
   h.end();
+  if (code != 200) Serial.printf("Aviso no enviado (%d)\n", code);
+}
+
+void alerta(const String& txt) {
+  registrar(txt);
+  if (WiFi.status() != WL_CONNECTED) return;
+  String msj = urlEncode("Gallinero: " + txt);
+  if (strlen(WA_APIKEY) > 0)
+    avisoHttp(String("https://api.callmebot.com/whatsapp.php?phone=") + urlEncode(WA_TELEFONO) + "&apikey=" + WA_APIKEY + "&text=" + msj);
+  if (strlen(TG_TOKEN) > 0)
+    avisoHttp(String("https://api.telegram.org/bot") + TG_TOKEN + "/sendMessage?chat_id=" + TG_CHAT_ID + "&text=" + msj);
 }
 
 // =====================================================================
@@ -376,7 +386,7 @@ void cerrar(const char* motivo) {
 void subirFoto() {
   WiFiClient cam;
   HTTPClient hc;
-  String url = String("http://") + CAM_IP + ":" + CAM_PORT + "/cgi-bin/CGIProxy.fcgi?cmd=snapPicture2&usr=" +
+  String url = String("http://") + cfg.camIp + ":" + CAM_PORT + "/cgi-bin/CGIProxy.fcgi?cmd=snapPicture2&usr=" +
                urlEncode(CAM_USER) + "&pwd=" + urlEncode(CAM_PASS);
   hc.begin(cam, url);
   hc.setTimeout(8000);
@@ -515,6 +525,8 @@ void leerConfig() {
   cfg.usarBidon = d["usarBidon"] | cfg.usarBidon;
   cfg.usarBebedero = d["usarBebedero"] | cfg.usarBebedero;
   cfg.umbralBebedero = d["umbralBebedero"] | cfg.umbralBebedero;
+  const char* ip = d["camIp"] | "";
+  if (strlen(ip) >= 7) cfg.camIp = ip;
 }
 
 void revisarComando() {
@@ -530,6 +542,7 @@ void revisarComando() {
     if (sentido) { cerrarPendiente = false; detener(DETENIDA); registrar("Parada desde la app"); }
   } else if (accion == "foto") subirFoto();
   else if (accion == "medir") { mmActual = medirPosicion(); publicarPronto = true; }
+  else if (accion == "probarAviso") alerta("Prueba de aviso desde la app.");
   else if (accion == "reiniciar") { registrar("Reinicio desde la app"); delay(500); ESP.restart(); }
 }
 

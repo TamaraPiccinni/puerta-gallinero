@@ -89,3 +89,6 @@ form input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--verde
 .en-linea input { flex: 1; }
 .uid { font-family: ui-monospace, monospace; word-break: break-all; background: var(--fondo); padding: 10px; border-radius: 8px; }
 code { font-family: ui-monospace, monospace; }
+.alertas { background: var(--rojo-claro); border-color: transparent; color: var(--rojo); font-weight: 600; }
+.alertas p { margin: 4px 0; }
+form input[type=text] { font: inherit; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--linea); background: var(--fondo); color: var(--texto); width: 100%; }

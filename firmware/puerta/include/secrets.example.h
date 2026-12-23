@@ -14,11 +14,16 @@
 #define FB_EMAIL      "esp32@gallinero.local"
 #define FB_PASSWORD   "una_clave_larga_solo_para_el_esp32"
 
-// Cámara Foscam en la red de casa
+// Cámara Foscam en la red de casa (la IP también se puede cambiar desde Ajustes en la app)
 #define CAM_IP        "192.168.1.170"
 #define CAM_PORT      88
 #define CAM_USER      "admin"
 #define CAM_PASS      "clave_de_la_camara"
+
+// Avisos por WhatsApp con CallMeBot (ver docs/app.md). Dejar "" para no usarlos.
+// Teléfono en formato internacional, por ejemplo +5493512345678
+#define WA_TELEFONO   ""
+#define WA_APIKEY     ""
 
 // Avisos por Telegram (dejar vacío "" para no usarlos)
 #define TG_TOKEN      ""

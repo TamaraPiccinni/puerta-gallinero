@@ -30,7 +30,20 @@ firebase deploy
 
 Eso sube las reglas de la base (`database.rules.json`) y la app (`app/`). La app queda en `https://puerta-gallinero.web.app`. En el celular: abrirla en Chrome, menú de tres puntos > **Agregar a pantalla principal** (o "Instalar app").
 
-## 3. Avisos por Telegram
+## 3. Avisos por WhatsApp (CallMeBot)
+
+Servicio gratuito para uso personal: te manda mensajes a tu propio WhatsApp.
+
+1. Entrar a https://www.callmebot.com/blog/free-api-whatsapp-messages/ y agendar el número del bot que figura ahí.
+2. Mandarle por WhatsApp: `I allow callmebot to send me messages`
+3. Responde con tu **APIKEY**. Ponerla en `WA_APIKEY` y tu número en `WA_TELEFONO` (formato +549…) en `secrets.h`.
+4. En la app, Ajustes > **Mandar aviso de prueba**.
+
+Si no llega la clave en 2 minutos, probar de nuevo al día siguiente. Es un servicio de terceros: si algún día deja de andar, queda Telegram como respaldo.
+
+La app además muestra las alertas en rojo arriba de todo y, si le das permiso, una notificación del celular cuando la tenés abierta. Las notificaciones con la app cerrada necesitarían el plan Blaze de Firebase (pide tarjeta), por eso los avisos van por WhatsApp.
+
+## 3 bis. Avisos por Telegram (opcional)
 
 1. En Telegram, hablarle a **@BotFather**, mandar `/newbot` y seguir los pasos. Al final da un **token**.
 2. Mandarle cualquier mensaje al bot nuevo.
@@ -54,7 +67,7 @@ Avisos que manda: la puerta no cerró a la hora, se trabó, falló 3 veces al ce
 
 ## Cámara
 
-El ESP32 le pide una foto a la Foscam por la red de casa (`snapPicture2`, puerto 88) solo cuando tocás **Ver foto ahora**, y la sube a Firebase. La cámara nunca queda expuesta a internet. Lo ideal es reservar la IP 192.168.1.170 en el router (por la MAC C4:D6:55:40:DD:2D) para que no cambie.
+El ESP32 le pide una foto a la Foscam por la red de casa (`snapPicture2`, puerto 88) solo cuando tocás **Ver foto ahora**, y la sube a Firebase. La cámara nunca queda expuesta a internet. El router de Starlink no permite reservar IPs: si la foto deja de andar, mirar la IP nueva en la app de Foscam y cambiarla en Ajustes > Cámara.
 
 ## Pines del ESP32 (firmware completo)
 

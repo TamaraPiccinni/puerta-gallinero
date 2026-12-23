@@ -34,6 +34,8 @@
   </section>
 
   <div id="panel" hidden>
+    <section id="alertas" class="tarjeta alertas" hidden></section>
+
     <section class="tarjeta puerta">
       <div class="dibujo">
         <svg viewBox="0 0 120 150" aria-hidden="true">
@@ -111,9 +113,13 @@
         <label class="interruptor"><input type="checkbox" name="usarBidon"> Sensor del bidón instalado</label>
         <label class="interruptor"><input type="checkbox" name="usarBebedero"> Sensor del bebedero instalado</label>
         <label>Umbral del bebedero (0 a 4095) <input type="number" name="umbralBebedero"></label>
+        <h3>Cámara</h3>
+        <label>IP de la cámara <input type="text" name="camIp" inputmode="decimal" placeholder="192.168.1.170"></label>
+        <p class="suave chico">El router de Starlink no deja fijar la IP. Si la foto deja de andar, mirá la IP nueva en la app de Foscam (Información del dispositivo) y cambiala acá.</p>
         <button class="boton principal" type="submit">Guardar ajustes</button>
         <p id="guardado" class="suave chico" hidden>Guardado. El ESP32 lo toma en menos de un minuto.</p>
       </form>
+      <button class="boton" data-accion="probarAviso" style="width:100%;margin-top:14px">Mandar aviso de prueba</button>
       <button class="boton peligro" data-accion="reiniciar">Reiniciar ESP32</button>
     </details>
   </div>

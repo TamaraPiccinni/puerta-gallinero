@@ -107,9 +107,32 @@ function pintarEstado() {
   $("version").textContent = e.version || "—";
   $("mmActual").textContent = e.mm > 0 ? e.mm : "—";
 
+  // Alertas en la app: se ven al abrirla
+  const alertas = [];
+  if (nombre === "trabada") alertas.push("La puerta está trabada.");
+  if (e.bidon === "bajo") alertas.push("El bidón de agua está bajo.");
+  if (e.bebedero === "seco") alertas.push("El bebedero no tiene agua.");
+  if (e.bateria > 0 && e.bateria < 3.4) alertas.push("Batería baja: puede haberse cortado la luz.");
   const enLinea = e.ultimoContacto && Date.now() - e.ultimoContacto < 3 * 60 * 1000;
+  if (!enLinea) alertas.push("El ESP32 no responde.");
+  avisarCambios(alertas);
+  $("alertas").hidden = !alertas.length;
+  $("alertas").innerHTML = "";
+  alertas.forEach((a) => { const p = document.createElement("p"); p.textContent = a; $("alertas").append(p); });
   ponerConexion(enLinea ? "Puerta en línea" : `Sin respuesta del ESP32 (${hace(e.ultimoContacto)})`, enLinea ? "ok" : "mal");
 }
+// Notificación del sistema mientras la app está abierta o en segundo plano reciente
+let alertasPrevias = null;
+function avisarCambios(alertas) {
+  if (alertasPrevias === null) { alertasPrevias = alertas; return; }
+  const nuevas = alertas.filter((a) => !alertasPrevias.includes(a));
+  alertasPrevias = alertas;
+  if (!nuevas.length || !("Notification" in window)) return;
+  if (Notification.permission === "default") Notification.requestPermission();
+  if (Notification.permission === "granted")
+    navigator.serviceWorker?.ready.then((r) => nuevas.forEach((a) => r.showNotification("Gallinero", { body: a, icon: "icons/icono-192.png" })));
+}
+
 setInterval(() => { if (!$("panel").hidden) pintarEstado(); }, 30000);
 
 // ---------- Comandos ----------
@@ -157,7 +180,7 @@ function pintarHistorial(datos) {
 // ---------- Ajustes ----------
 const form = $("formConfig");
 const POR_DEFECTO = { automatico: true, margenAbrir: 0, margenCerrar: 30, mmAbierta: 80, mmCerrada: 400,
-  invertir: false, usarBidon: false, usarBebedero: false, umbralBebedero: 400 };
+  invertir: false, usarBidon: false, usarBebedero: false, umbralBebedero: 400, camIp: "192.168.1.170" };
 
 function llenarConfig(c) {
   const v = { ...POR_DEFECTO, ...c };
@@ -173,7 +196,7 @@ form.addEventListener("submit", async (ev) => {
   const datos = {};
   for (const k of Object.keys(POR_DEFECTO)) {
     const campo = form.elements[k];
-    datos[k] = campo.type === "checkbox" ? campo.checked : Number(campo.value);
+    datos[k] = campo.type === "checkbox" ? campo.checked : campo.type === "text" ? campo.value.trim() : Number(campo.value);
   }
   await update(ref(db, "config"), datos);
   $("guardado").hidden = false;
