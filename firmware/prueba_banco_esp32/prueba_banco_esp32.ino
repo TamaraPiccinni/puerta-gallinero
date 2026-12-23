@@ -4,7 +4,7 @@
 // Placa: ESP32 Dev Module (core de Arduino-ESP32 3.x)
 //
 // Comandos por el monitor serie (115200 baudios):
-//   s = subir   b = bajar   p = parar   l = mostrar/ocultar láser
+//   s = subir   b = bajar   p = parar   l (o 1) = mostrar/ocultar láser
 
 #include <Wire.h>
 #include <VL53L0X.h>
@@ -81,17 +81,17 @@ void setup() {
   Wire.begin(21, 22);
   encenderLaser(true);
 
-  Serial.println("Comandos: s = subir, b = bajar, p = parar, l = laser");
+  Serial.println("Comandos: s = subir, b = bajar, p = parar, l o 1 = laser");
 }
 
 void loop() {
   // ---- Comandos ----
   if (Serial.available()) {
     char c = Serial.read();
-    if (c == 's') motor(1);
-    else if (c == 'b') motor(-1);
-    else if (c == 'p') motor(0);
-    else if (c == 'l') {
+    if (c == 's' || c == 'S') motor(1);
+    else if (c == 'b' || c == 'B') motor(-1);
+    else if (c == 'p' || c == 'P') motor(0);
+    else if (c == 'l' || c == 'L' || c == '1') {
       mostrarLaser = !mostrarLaser;
       Serial.println(mostrarLaser ? "Mostrando laser" : "Laser oculto");
     }
