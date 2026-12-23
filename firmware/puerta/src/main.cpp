@@ -31,6 +31,7 @@ const int PIN_BIDON = 35;      // XKC-Y25 (salida por divisor 27k/10k)
 const int PIN_BEB_OUT = 32;    // tornillo 1 del bebedero
 const int PIN_BEB_IN = 33;     // tornillo 2 (con 100k a GND)
 const int PIN_BAT = 34;        // batería por divisor 100k/100k
+const int PIN_BOTON = 13;      // pulsador manual entre el pin y GND
 
 // ---------- Lugar ----------
 const float LATITUD = -31.74, LONGITUD = -64.44, ZONA_HORARIA = -3;
@@ -483,6 +484,29 @@ void leerSensores() {
 }
 
 // =====================================================================
+// Pulsador manual: abre, cierra o para (funciona sin internet)
+// =====================================================================
+bool botonAntes = HIGH;
+uint32_t tBoton = 0;
+
+void revisarBoton() {
+  bool b = digitalRead(PIN_BOTON);
+  if (b == botonAntes || millis() - tBoton < 60) return;  // antirrebote
+  tBoton = millis();
+  botonAntes = b;
+  if (b != LOW) return;  // actúa al apretar
+  if (sentido) {
+    cerrarPendiente = false;
+    detener(DETENIDA);
+    registrar("Parada con el boton");
+  } else if (estado == ABIERTA) {
+    cerrar("Cierre con el boton");
+  } else {
+    abrir("Apertura con el boton");
+  }
+}
+
+// =====================================================================
 // Agenda por amanecer y atardecer
 // =====================================================================
 void agenda() {
@@ -589,6 +613,7 @@ void setup() {
   pinMode(PIN_IN2, OUTPUT);
   pinMode(PIN_XSHUT, OUTPUT);
   pinMode(PIN_BIDON, INPUT);
+  pinMode(PIN_BOTON, INPUT_PULLUP);
   pinMode(PIN_BEB_OUT, OUTPUT);
   digitalWrite(PIN_BEB_OUT, LOW);
   PWM_INICIAR();
@@ -616,6 +641,7 @@ void setup() {
 
 void loop() {
   controlMotor();
+  revisarBoton();
   uint32_t ahora = millis();
 
   if (ahora - tComando > 3000) { tComando = ahora; revisarComando(); }

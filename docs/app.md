@@ -77,3 +77,4 @@ El ESP32 le pide una foto a la Foscam por la red de casa (`snapPicture2`, puerto
 | Bebedero, tornillo 1 | 32 |
 | Bebedero, tornillo 2 (más 100k a GND) | 33 |
 | Batería B+ por divisor 100k / 100k a GND | 34 |
+| Pulsador manual (la otra pata a GND): abre, cierra o para | 13 |
