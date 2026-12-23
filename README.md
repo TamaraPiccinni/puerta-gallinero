@@ -11,8 +11,10 @@ Puerta tipo guillotina para el gallinero de casa: sube a la mañana y baja a la 
 
 ```
 firmware/
+  puerta/                 firmware completo (PlatformIO): horario, Firebase, sensores, avisos
   prueba_banco_esp32/     sketch de prueba de banco (motor + láser) para ESP32
   prueba_banco_d1mini/    misma prueba para Wemos D1 mini (ESP8266), de reserva
+app/                      app web instalable para el celular (Firebase Hosting)
 cad/
   stl/                    piezas listas para imprimir
   scripts/                generadores paramétricos (Python + manifold3d)
@@ -20,17 +22,19 @@ docs/
   conexiones.md           mapa de conexiones
   materiales.md           lista de materiales
   impresion.md            qué imprimir, cuántas y con qué ajustes
+  app.md                  puesta en marcha de Firebase, la app, Telegram y el firmware
+firebase.json, database.rules.json   publicación y reglas de seguridad de la base
 ```
 
 ## Estado
 
 - [x] Diseño mecánico (husillo, carro con juego anti-aplastamiento, patines, soporte superior)
 - [x] Marco de madera y guías
-- [ ] Prueba de banco: láser
+- [x] Prueba de banco: láser
 - [ ] Prueba de banco: motor
 - [ ] Montaje de la mecánica
-- [ ] Firmware completo (horario por amanecer/atardecer, seguridad, WiFi)
-- [ ] App para el celular
+- [x] Firmware completo escrito (falta probarlo en el ESP32)
+- [x] App para el celular escrita (falta crear el proyecto de Firebase y publicarla)
 - [ ] Sensores de agua (bidón y bebedero)
 - [ ] Cámara Foscam en la app
 

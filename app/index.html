@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#24463d">
+<title>Gallinero</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icono.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icono-192.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header class="barra">
+  <div>
+    <h1>Gallinero</h1>
+    <p id="conexion" class="conexion">Conectando…</p>
+  </div>
+  <button id="salir" class="enlace" hidden>Salir</button>
+</header>
+
+<main>
+  <section id="login" class="tarjeta centro" hidden>
+    <h2>Puerta del gallinero</h2>
+    <p class="suave">Entrá con tu cuenta de Google para manejar la puerta.</p>
+    <button id="entrar" class="boton principal">Entrar con Google</button>
+  </section>
+
+  <section id="sinPermiso" class="tarjeta" hidden>
+    <h2>Falta dar permiso</h2>
+    <p class="suave">Esta cuenta todavía no está autorizada. En la consola de Firebase, en Realtime Database, agregá dentro de <code>permitidos</code> esta clave con el valor <code>true</code>:</p>
+    <p class="uid" id="uid"></p>
+    <button id="copiarUid" class="boton">Copiar</button>
+  </section>
+
+  <div id="panel" hidden>
+    <section class="tarjeta puerta">
+      <div class="dibujo">
+        <svg viewBox="0 0 120 150" aria-hidden="true">
+          <rect x="10" y="8" width="100" height="134" rx="4" class="marco"/>
+          <rect x="22" y="20" width="76" height="122" class="hueco"/>
+          <g id="hoja">
+            <rect x="24" y="20" width="72" height="122" rx="2" class="hoja"/>
+            <line x1="32" y1="50" x2="88" y2="50" class="ranura"/>
+            <line x1="32" y1="81" x2="88" y2="81" class="ranura"/>
+            <line x1="32" y1="112" x2="88" y2="112" class="ranura"/>
+          </g>
+          <rect x="4" y="138" width="112" height="6" rx="2" class="piso"/>
+        </svg>
+      </div>
+      <div class="info">
+        <p class="etiqueta">Puerta</p>
+        <p id="estadoPuerta" class="estado">—</p>
+        <p id="posicion" class="suave">—</p>
+        <p id="aviso" class="aviso" hidden></p>
+      </div>
+      <div class="botones">
+        <button class="boton principal" data-accion="abrir">Abrir ahora</button>
+        <button class="boton principal" data-accion="cerrar">Cerrar ahora</button>
+        <button class="boton" data-accion="parar">Parar</button>
+      </div>
+      <p id="enviado" class="suave chico" hidden></p>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Agua</h2>
+      <div class="fila"><span>Bidón</span><span id="bidon" class="chip">—</span></div>
+      <div class="fila"><span>Bebedero</span><span id="bebedero" class="chip">—</span></div>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Horario de hoy</h2>
+      <div class="fila"><span>Abre</span><strong id="abre">—</strong></div>
+      <div class="fila"><span>Cierra</span><strong id="cierra">—</strong></div>
+      <div class="fila"><span>Modo</span><span id="modo" class="chip">—</span></div>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Cámara</h2>
+      <p class="suave chico">Trae una foto de donde esté apuntando ahora. Para video en vivo usá la app de Foscam.</p>
+      <img id="foto" alt="Última foto del gallinero" hidden>
+      <p id="fotoHora" class="suave chico"></p>
+      <button class="boton" data-accion="foto">Ver foto ahora</button>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Sistema</h2>
+      <div class="fila"><span>Batería</span><span id="bateria">—</span></div>
+      <div class="fila"><span>Señal WiFi</span><span id="wifi">—</span></div>
+      <div class="fila"><span>Último contacto</span><span id="contacto">—</span></div>
+      <div class="fila"><span>Versión</span><span id="version">—</span></div>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Historial</h2>
+      <ol id="historial" class="historial"></ol>
+    </section>
+
+    <details class="tarjeta ajustes">
+      <summary>Ajustes</summary>
+      <form id="formConfig">
+        <label class="interruptor"><input type="checkbox" name="automatico"> Abrir y cerrar solo según el sol</label>
+        <label>Abrir, minutos después del amanecer <input type="number" name="margenAbrir" step="5"></label>
+        <label>Cerrar, minutos después de la puesta del sol <input type="number" name="margenCerrar" step="5"></label>
+        <h3>Calibración del láser</h3>
+        <p class="suave chico">Con la puerta arriba del todo tocá "Usar medida actual" en Abierta; con la puerta abajo, en Cerrada. Distancia actual: <strong id="mmActual">—</strong> mm. <button type="button" class="enlace" data-accion="medir">Medir</button></p>
+        <label>Abierta (mm) <span class="en-linea"><input type="number" name="mmAbierta"><button type="button" class="enlace" data-usar="mmAbierta">Usar medida actual</button></span></label>
+        <label>Cerrada (mm) <span class="en-linea"><input type="number" name="mmCerrada"><button type="button" class="enlace" data-usar="mmCerrada">Usar medida actual</button></span></label>
+        <label class="interruptor"><input type="checkbox" name="invertir"> Invertir sentido del motor</label>
+        <h3>Sensores</h3>
+        <label class="interruptor"><input type="checkbox" name="usarBidon"> Sensor del bidón instalado</label>
+        <label class="interruptor"><input type="checkbox" name="usarBebedero"> Sensor del bebedero instalado</label>
+        <label>Umbral del bebedero (0 a 4095) <input type="number" name="umbralBebedero"></label>
+        <button class="boton principal" type="submit">Guardar ajustes</button>
+        <p id="guardado" class="suave chico" hidden>Guardado. El ESP32 lo toma en menos de un minuto.</p>
+      </form>
+      <button class="boton peligro" data-accion="reiniciar">Reiniciar ESP32</button>
+    </details>
+  </div>
+</main>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

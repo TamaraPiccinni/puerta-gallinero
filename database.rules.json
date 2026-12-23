@@ -1,0 +1,31 @@
+{
+  "rules": {
+    "permitidos": {
+      ".read": false,
+      ".write": false
+    },
+    "estado": {
+      ".read": "auth != null && root.child('permitidos').child(auth.uid).val() === true",
+      ".write": "auth != null && root.child('permitidos').child(auth.uid).val() === true"
+    },
+    "comando": {
+      ".read": "auth != null && root.child('permitidos').child(auth.uid).val() === true",
+      ".write": "auth != null && root.child('permitidos').child(auth.uid).val() === true"
+    },
+    "config": {
+      ".read": "auth != null && root.child('permitidos').child(auth.uid).val() === true",
+      ".write": "auth != null && root.child('permitidos').child(auth.uid).val() === true"
+    },
+    "foto": {
+      ".read": "auth != null && root.child('permitidos').child(auth.uid).val() === true",
+      ".write": "auth != null && root.child('permitidos').child(auth.uid).val() === true"
+    },
+    "historial": {
+      ".read": "auth != null && root.child('permitidos').child(auth.uid).val() === true",
+      ".write": "auth != null && root.child('permitidos').child(auth.uid).val() === true",
+      ".indexOn": [
+        "t"
+      ]
+    }
+  }
+}

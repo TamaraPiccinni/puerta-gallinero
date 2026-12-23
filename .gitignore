@@ -4,3 +4,5 @@ build/
 .pio/
 .vscode/
 *.zip
+firmware/puerta/include/secrets.h
+.firebase/

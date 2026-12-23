@@ -1,0 +1,615 @@
+// Puerta automática del gallinero - firmware completo (ESP32)
+//
+// - Abre al amanecer y cierra después del atardecer (Los Aromos, Córdoba).
+// - Comandos y estado por Firebase Realtime Database (app del celular).
+// - Láser VL53L0X para saber la posición de la hoja y detectar trabas.
+// - Si algo frena la puerta al cerrar, vuelve a abrir y reintenta (3 veces).
+// - Sensores de agua (bidón y bebedero), voltaje de batería y foto de la Foscam.
+// - Avisos por Telegram.
+//
+// Los horarios funcionan aunque se corte internet: el reloj se sincroniza
+// por NTP al arrancar y después sigue solo.
+
+#include <Arduino.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
+#include <Wire.h>
+#include <VL53L0X.h>
+#include <ArduinoJson.h>
+#include <time.h>
+#include <math.h>
+#include "mbedtls/base64.h"
+#include "secrets.h"
+
+#define VERSION "1.0.0"
+
+// ---------- Pines ----------
+const int PIN_ENA = 25, PIN_IN1 = 26, PIN_IN2 = 27;  // L298N
+const int PIN_XSHUT = 4;                              // VL53L0X (SDA 21, SCL 22)
+const int PIN_BIDON = 35;      // XKC-Y25 (salida por divisor 27k/10k)
+const int PIN_BEB_OUT = 32;    // tornillo 1 del bebedero
+const int PIN_BEB_IN = 33;     // tornillo 2 (con 100k a GND)
+const int PIN_BAT = 34;        // batería por divisor 100k/100k
+
+// ---------- Lugar ----------
+const float LATITUD = -31.74, LONGITUD = -64.44, ZONA_HORARIA = -3;
+
+// ---------- Movimiento ----------
+const uint32_t TIEMPO_MAX_MS = 45000;  // corte de seguridad
+const uint32_t GRACIA_MS = 3000;       // al arrancar, el carro tiene 25 mm de juego
+const uint32_t QUIETO_MS = 1500;       // sin cambio de distancia = frenada
+const int TOL_MM = 15;
+const int MAX_REINTENTOS = 3;
+
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  #define PWM_INICIAR()   ledcAttach(PIN_ENA, 1000, 8)
+  #define PWM_ESCRIBIR(v) ledcWrite(PIN_ENA, (v))
+#else
+  #define PWM_INICIAR()   do { ledcSetup(0, 1000, 8); ledcAttachPin(PIN_ENA, 0); } while (0)
+  #define PWM_ESCRIBIR(v) ledcWrite(0, (v))
+#endif
+
+// ---------- Configuración (se edita desde la app) ----------
+struct Config {
+  bool automatico = true;
+  int margenAbrir = 0;     // minutos después del amanecer
+  int margenCerrar = 30;   // minutos después de la puesta del sol
+  int mmAbierta = 80;      // distancia del láser con la puerta arriba
+  int mmCerrada = 400;     // distancia del láser con la puerta abajo
+  bool invertir = false;   // si el motor gira al revés
+  bool usarBidon = false;
+  bool usarBebedero = false;
+  int umbralBebedero = 400;
+} cfg;
+
+enum Estado { DESCONOCIDA, ABIERTA, CERRADA, SUBIENDO, BAJANDO, DETENIDA, TRABADA };
+const char* NOMBRE_ESTADO[] = {"desconocida", "abierta", "cerrada", "subiendo", "bajando", "detenida", "trabada"};
+
+Estado estado = DESCONOCIDA;
+VL53L0X laser;
+bool laserOk = false;
+int sentido = 0, pwm = 0, mmActual = -1, mmRef = -1;
+uint32_t tInicio = 0, tPaso = 0, tUltCambio = 0;
+int reintentos = 0;
+bool cerrarPendiente = false;
+uint32_t tReintento = 0, tChequeoCierre = 0;
+
+// Sensores
+String bidon = "sin sensor", bebedero = "sin sensor";
+float bateria = 0;
+int contBidon = 0, contBebedero = 0;
+bool avisoBidon = false, avisoBebedero = false, avisoBateria = false;
+
+// Agenda
+int minAbrir = -1, minCerrar = -1, diaAbrir = -1, diaCerrar = -1;
+bool agendaIniciada = false;
+
+// Firebase
+WiFiClientSecure fbCli;
+HTTPClient fbHttp;
+String idToken;
+uint32_t tToken = 0;
+bool publicarPronto = true;
+uint32_t tComando = 0, tConfig = 0, tSensores = 0, tAgenda = 0, tPublicar = 0;
+
+// =====================================================================
+// Utilidades
+// =====================================================================
+String urlEncode(const String& s) {
+  String o;
+  char h[4];
+  for (size_t i = 0; i < s.length(); i++) {
+    unsigned char c = s[i];
+    if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') o += (char)c;
+    else { snprintf(h, sizeof(h), "%%%02X", c); o += h; }
+  }
+  return o;
+}
+
+String hhmm(int m) {
+  if (m < 0) return "--:--";
+  char b[6];
+  snprintf(b, sizeof(b), "%02d:%02d", (m / 60) % 24, m % 60);
+  return b;
+}
+
+// Amanecer o puesta del sol (minutos desde la medianoche local), algoritmo NOAA simplificado
+float solMinutos(int diaDelAnio, bool amanecer) {
+  const float R = PI / 180.0;
+  float lngHora = LONGITUD / 15.0;
+  float t = diaDelAnio + ((amanecer ? 6 : 18) - lngHora) / 24.0;
+  float M = 0.9856 * t - 3.289;
+  float L = fmod(M + 1.916 * sin(M * R) + 0.020 * sin(2 * M * R) + 282.634 + 720, 360);
+  float RA = fmod(atan(0.91764 * tan(L * R)) / R + 720, 360);
+  RA = (RA + (floor(L / 90) * 90 - floor(RA / 90) * 90)) / 15.0;
+  float sinDec = 0.39782 * sin(L * R), cosDec = cos(asin(sinDec));
+  float cosH = (cos(90.833 * R) - sinDec * sin(LATITUD * R)) / (cosDec * cos(LATITUD * R));
+  cosH = constrain(cosH, -1.0f, 1.0f);
+  float H = (amanecer ? 360 - acos(cosH) / R : acos(cosH) / R) / 15.0;
+  float T = H + RA - 0.06571 * t - 6.622;
+  float local = fmod(T - lngHora + ZONA_HORARIA + 48, 24);
+  return local * 60;
+}
+
+// =====================================================================
+// Firebase (REST)
+// =====================================================================
+bool fbLogin() {
+  WiFiClientSecure c;
+  c.setInsecure();
+  HTTPClient h;
+  h.begin(c, String("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=") + FB_API_KEY);
+  h.addHeader("Content-Type", "application/json");
+  JsonDocument d;
+  d["email"] = FB_EMAIL;
+  d["password"] = FB_PASSWORD;
+  d["returnSecureToken"] = true;
+  String cuerpo;
+  serializeJson(d, cuerpo);
+  int code = h.POST(cuerpo);
+  if (code != 200) {
+    Serial.printf("Firebase: no pude iniciar sesion (%d)\n", code);
+    h.end();
+    return false;
+  }
+  JsonDocument r;
+  deserializeJson(r, h.getString());
+  h.end();
+  idToken = r["idToken"].as<String>();
+  tToken = millis();
+  Serial.println("Firebase: sesion iniciada");
+  return idToken.length() > 0;
+}
+
+int fb(const char* metodo, const String& ruta, const String& cuerpo = "", String* resp = nullptr) {
+  if (WiFi.status() != WL_CONNECTED) return -1;
+  if (idToken.isEmpty() || millis() - tToken > 50UL * 60 * 1000) {
+    if (!fbLogin()) return -2;
+  }
+  String url = String("https://") + FB_DB_HOST + ruta + ".json?auth=" + idToken;
+  fbHttp.setReuse(true);
+  if (!fbHttp.begin(fbCli, url)) return -3;
+  fbHttp.addHeader("Content-Type", "application/json");
+  int code = fbHttp.sendRequest(metodo, cuerpo);
+  if (resp && code > 0) *resp = fbHttp.getString();
+  fbHttp.end();
+  if (code == 401) idToken = "";
+  return code;
+}
+
+void registrar(const String& txt) {
+  Serial.println(txt);
+  JsonDocument d;
+  d["txt"] = txt;
+  d["t"][".sv"] = "timestamp";
+  String b;
+  serializeJson(d, b);
+  fb("POST", "/historial", b);
+}
+
+void alerta(const String& txt) {
+  registrar(txt);
+  if (strlen(TG_TOKEN) == 0 || WiFi.status() != WL_CONNECTED) return;
+  WiFiClientSecure c;
+  c.setInsecure();
+  HTTPClient h;
+  h.begin(c, String("https://api.telegram.org/bot") + TG_TOKEN + "/sendMessage?chat_id=" + TG_CHAT_ID +
+                 "&text=" + urlEncode("Gallinero: " + txt));
+  h.GET();
+  h.end();
+}
+
+// =====================================================================
+// Láser
+// =====================================================================
+bool laserEncender() {
+  if (laserOk) return true;
+  digitalWrite(PIN_XSHUT, HIGH);
+  delay(10);
+  laser.setTimeout(200);
+  if (!laser.init()) {
+    Serial.println("Laser: NO RESPONDE");
+    return false;
+  }
+  laser.startContinuous(50);
+  laserOk = true;
+  return true;
+}
+
+void laserApagar() {
+  if (laserOk) laser.stopContinuous();
+  digitalWrite(PIN_XSHUT, LOW);
+  laserOk = false;
+}
+
+int leerMm() {
+  if (!laserOk) return -1;
+  uint16_t v = laser.readRangeContinuousMillimeters();
+  if (laser.timeoutOccurred() || v >= 8000) return -1;
+  return v;
+}
+
+int medirPosicion() {
+  bool estaba = laserOk;
+  if (!laserEncender()) return -1;
+  int suma = 0, n = 0;
+  for (int i = 0; i < 6; i++) {
+    int v = leerMm();
+    if (v > 0) { suma += v; n++; }
+  }
+  if (!estaba) laserApagar();
+  return n ? suma / n : -1;
+}
+
+int posicionPct() {
+  if (mmActual < 0 || cfg.mmCerrada <= cfg.mmAbierta) return -1;
+  long p = 100L * (cfg.mmCerrada - mmActual) / (cfg.mmCerrada - cfg.mmAbierta);
+  return constrain(p, 0, 100);
+}
+
+Estado estadoPorPosicion(int mm) {
+  if (mm < 0) return DESCONOCIDA;
+  if (mm <= cfg.mmAbierta + TOL_MM) return ABIERTA;
+  if (mm >= cfg.mmCerrada - TOL_MM) return CERRADA;
+  return DETENIDA;
+}
+
+// =====================================================================
+// Motor
+// =====================================================================
+void salidaMotor(int dir) {
+  int d = cfg.invertir ? -dir : dir;
+  digitalWrite(PIN_IN1, d > 0);
+  digitalWrite(PIN_IN2, d < 0);
+}
+
+void detener(Estado nuevo) {
+  PWM_ESCRIBIR(0);
+  salidaMotor(0);
+  sentido = 0;
+  pwm = 0;
+  estado = nuevo;
+  delay(150);
+  int mm = leerMm();
+  if (mm > 0) mmActual = mm;
+  laserApagar();
+  publicarPronto = true;
+}
+
+void arrancar(int dir) {
+  if (sentido == -dir) {  // cambio de sentido: frenar primero
+    detener(DETENIDA);
+    delay(300);
+  }
+  if (!laserEncender()) {
+    alerta("El laser no responde: la puerta no se mueve por seguridad.");
+    return;
+  }
+  sentido = dir;
+  pwm = 0;
+  PWM_ESCRIBIR(0);
+  salidaMotor(dir);
+  tInicio = tPaso = tUltCambio = millis();
+  mmRef = leerMm();
+  estado = dir > 0 ? SUBIENDO : BAJANDO;
+  publicarPronto = true;
+}
+
+void controlMotor() {
+  if (!sentido) return;
+  uint32_t ahora = millis();
+
+  if (pwm < 255 && ahora - tPaso >= 10) {  // arranque suave
+    tPaso = ahora;
+    pwm = min(255, pwm + 5);
+    PWM_ESCRIBIR(pwm);
+  }
+
+  int mm = leerMm();
+  if (mm > 0) {
+    mmActual = mm;
+    if (mmRef < 0 || abs(mm - mmRef) >= 4) { mmRef = mm; tUltCambio = ahora; }
+  }
+
+  if (sentido > 0 && mm > 0 && mm <= cfg.mmAbierta) {
+    detener(ABIERTA);
+    registrar("Puerta abierta");
+    return;
+  }
+
+  if (ahora - tInicio > TIEMPO_MAX_MS) {
+    detener(TRABADA);
+    alerta("La puerta tardo demasiado y se corto el motor. Revisa el mecanismo.");
+    return;
+  }
+
+  bool quieta = ahora - tInicio > GRACIA_MS && ahora - tUltCambio > QUIETO_MS;
+  if (!quieta) return;
+
+  if (sentido > 0) {
+    detener(TRABADA);
+    alerta("La puerta se trabo al abrir.");
+    return;
+  }
+
+  // Bajando y se frenó
+  if (mmActual >= cfg.mmCerrada - TOL_MM) {
+    detener(CERRADA);
+    reintentos = 0;
+    cerrarPendiente = false;
+    registrar("Puerta cerrada");
+    return;
+  }
+
+  reintentos++;
+  detener(DETENIDA);
+  if (reintentos <= MAX_REINTENTOS) {
+    registrar("Algo freno la puerta al cerrar. Abro y reintento en 1 minuto (" + String(reintentos) + "/" +
+              String(MAX_REINTENTOS) + ").");
+    cerrarPendiente = true;
+    tReintento = millis();
+  } else {
+    alerta("La puerta no pudo cerrar despues de " + String(MAX_REINTENTOS) + " intentos. Queda abierta: revisa el gallinero.");
+    reintentos = 0;
+    cerrarPendiente = false;
+  }
+  arrancar(1);
+}
+
+void abrir(const char* motivo) {
+  cerrarPendiente = false;
+  reintentos = 0;
+  registrar(motivo);
+  arrancar(1);
+}
+
+void cerrar(const char* motivo) {
+  reintentos = 0;
+  registrar(motivo);
+  arrancar(-1);
+}
+
+// =====================================================================
+// Cámara: foto de la Foscam subida a Firebase en base64 (sin guardarla entera en memoria)
+// =====================================================================
+void subirFoto() {
+  WiFiClient cam;
+  HTTPClient hc;
+  String url = String("http://") + CAM_IP + ":" + CAM_PORT + "/cgi-bin/CGIProxy.fcgi?cmd=snapPicture2&usr=" +
+               urlEncode(CAM_USER) + "&pwd=" + urlEncode(CAM_PASS);
+  hc.begin(cam, url);
+  hc.setTimeout(8000);
+  int code = hc.GET();
+  int len = hc.getSize();
+  if (code != 200 || len <= 0 || len > 300000) {
+    registrar("No se pudo sacar la foto (camara: " + String(code) + ")");
+    hc.end();
+    return;
+  }
+  if (idToken.isEmpty() && !fbLogin()) { hc.end(); return; }
+
+  WiFiClientSecure fs;
+  fs.setInsecure();
+  if (!fs.connect(FB_DB_HOST, 443)) { hc.end(); return; }
+
+  size_t largoB64 = ((len + 2) / 3) * 4;
+  String ini = "{\"img\":\"", fin = "\",\"t\":{\".sv\":\"timestamp\"}}";
+  size_t total = ini.length() + largoB64 + fin.length();
+  fs.print("PUT /foto.json?auth=" + idToken + " HTTP/1.1\r\nHost: " + FB_DB_HOST +
+           "\r\nContent-Type: application/json\r\nContent-Length: " + String((unsigned)total) +
+           "\r\nConnection: close\r\n\r\n");
+  fs.print(ini);
+
+  auto* s = hc.getStreamPtr();
+  static uint8_t ent[768], sal[1028];
+  int resto = len;
+  while (resto > 0) {
+    int quiero = min(resto, 768);  // múltiplo de 3 salvo el último bloque
+    int n = s->readBytes(ent, quiero);
+    if (n != quiero) break;
+    size_t largo = 0;
+    mbedtls_base64_encode(sal, sizeof(sal), &largo, ent, n);
+    fs.write(sal, largo);
+    resto -= n;
+  }
+  fs.print(fin);
+  uint32_t t0 = millis();
+  while (!fs.available() && millis() - t0 < 10000) delay(10);
+  String linea = fs.readStringUntil('\n');
+  fs.stop();
+  hc.end();
+  if (resto != 0 || linea.indexOf(" 200") < 0) registrar("Error al subir la foto");
+}
+
+// =====================================================================
+// Sensores
+// =====================================================================
+void leerSensores() {
+  if (cfg.usarBidon) {
+    bool hayAgua = digitalRead(PIN_BIDON) == HIGH;
+    bidon = hayAgua ? "ok" : "bajo";
+    contBidon = hayAgua ? 0 : contBidon + 1;
+    if (hayAgua) avisoBidon = false;
+    if (contBidon >= 30 && !avisoBidon) {  // 5 minutos seguidos
+      avisoBidon = true;
+      alerta("El bidon de agua esta bajo.");
+    }
+  } else bidon = "sin sensor";
+
+  if (cfg.usarBebedero) {
+    digitalWrite(PIN_BEB_OUT, HIGH);  // pulso corto para no gastar los tornillos
+    delayMicroseconds(500);
+    int v = analogRead(PIN_BEB_IN);
+    digitalWrite(PIN_BEB_OUT, LOW);
+    bool hayAgua = v > cfg.umbralBebedero;
+    bebedero = hayAgua ? "ok" : "seco";
+    contBebedero = hayAgua ? 0 : contBebedero + 1;
+    if (hayAgua) avisoBebedero = false;
+    if (contBebedero >= 30 && !avisoBebedero) {
+      avisoBebedero = true;
+      alerta("El bebedero no tiene agua.");
+    }
+  } else bebedero = "sin sensor";
+
+  bateria = analogReadMilliVolts(PIN_BAT) * 2 / 1000.0;
+  if (bateria > 1 && bateria < 3.4 && !avisoBateria) {
+    avisoBateria = true;
+    alerta("Bateria baja (" + String(bateria, 2) + " V). Puede haberse cortado la luz.");
+  }
+  if (bateria > 3.7) avisoBateria = false;
+}
+
+// =====================================================================
+// Agenda por amanecer y atardecer
+// =====================================================================
+void agenda() {
+  struct tm t;
+  if (!getLocalTime(&t, 10)) return;
+  int dia = t.tm_yday + 1;
+  int ahora = t.tm_hour * 60 + t.tm_min;
+  minAbrir = lround(solMinutos(dia, true)) + cfg.margenAbrir;
+  minCerrar = lround(solMinutos(dia, false)) + cfg.margenCerrar;
+  bool deberiaAbierta = ahora >= minAbrir && ahora < minCerrar;
+
+  if (!agendaIniciada) {  // al arrancar: dejar la puerta como corresponde a esta hora
+    agendaIniciada = true;
+    diaAbrir = ahora >= minAbrir ? dia : -1;
+    diaCerrar = ahora >= minCerrar ? dia : -1;
+    if (cfg.automatico && sentido == 0) {
+      if (deberiaAbierta && estado != ABIERTA) abrir("Al encender: abro porque es de dia");
+      if (!deberiaAbierta && estado != CERRADA) {
+        cerrar("Al encender: cierro porque es de noche");
+        tChequeoCierre = millis();
+      }
+    }
+    return;
+  }
+
+  if (!cfg.automatico) return;
+  if (deberiaAbierta && diaAbrir != dia) {
+    diaAbrir = dia;
+    if (estado != ABIERTA && sentido == 0) abrir("Apertura automatica");
+  }
+  if (ahora >= minCerrar && diaCerrar != dia) {
+    diaCerrar = dia;
+    if (estado != CERRADA && sentido == 0) cerrar("Cierre automatico");
+    tChequeoCierre = millis();
+  }
+}
+
+// =====================================================================
+// Comunicación con la app
+// =====================================================================
+void leerConfig() {
+  String r;
+  if (fb("GET", "/config", "", &r) != 200 || r == "null") return;
+  JsonDocument d;
+  if (deserializeJson(d, r)) return;
+  cfg.automatico = d["automatico"] | cfg.automatico;
+  cfg.margenAbrir = d["margenAbrir"] | cfg.margenAbrir;
+  cfg.margenCerrar = d["margenCerrar"] | cfg.margenCerrar;
+  cfg.mmAbierta = d["mmAbierta"] | cfg.mmAbierta;
+  cfg.mmCerrada = d["mmCerrada"] | cfg.mmCerrada;
+  cfg.invertir = d["invertir"] | cfg.invertir;
+  cfg.usarBidon = d["usarBidon"] | cfg.usarBidon;
+  cfg.usarBebedero = d["usarBebedero"] | cfg.usarBebedero;
+  cfg.umbralBebedero = d["umbralBebedero"] | cfg.umbralBebedero;
+}
+
+void revisarComando() {
+  String r;
+  if (fb("GET", "/comando", "", &r) != 200 || r == "null") return;
+  JsonDocument d;
+  if (deserializeJson(d, r)) return;
+  fb("DELETE", "/comando");
+  String accion = d["accion"] | "";
+  if (accion == "abrir") abrir("Apertura desde la app");
+  else if (accion == "cerrar") cerrar("Cierre desde la app");
+  else if (accion == "parar") {
+    if (sentido) { cerrarPendiente = false; detener(DETENIDA); registrar("Parada desde la app"); }
+  } else if (accion == "foto") subirFoto();
+  else if (accion == "medir") { mmActual = medirPosicion(); publicarPronto = true; }
+  else if (accion == "reiniciar") { registrar("Reinicio desde la app"); delay(500); ESP.restart(); }
+}
+
+void publicar() {
+  JsonDocument d;
+  d["puerta"] = NOMBRE_ESTADO[estado];
+  d["mm"] = mmActual;
+  d["posicion"] = posicionPct();
+  d["bidon"] = bidon;
+  d["bebedero"] = bebedero;
+  d["bateria"] = bateria > 1 ? round(bateria * 100) / 100.0 : -1;
+  d["rssi"] = WiFi.RSSI();
+  d["abre"] = hhmm(minAbrir);
+  d["cierra"] = hhmm(minCerrar);
+  d["automatico"] = cfg.automatico;
+  d["reintentoPendiente"] = cerrarPendiente;
+  d["version"] = VERSION;
+  d["ultimoContacto"][".sv"] = "timestamp";
+  String b;
+  serializeJson(d, b);
+  if (fb("PATCH", "/estado", b) == 200) publicarPronto = false;
+  tPublicar = millis();
+}
+
+// =====================================================================
+void setup() {
+  Serial.begin(115200);
+  delay(200);
+  Serial.println("\nPuerta del gallinero " VERSION);
+
+  pinMode(PIN_IN1, OUTPUT);
+  pinMode(PIN_IN2, OUTPUT);
+  pinMode(PIN_XSHUT, OUTPUT);
+  pinMode(PIN_BIDON, INPUT);
+  pinMode(PIN_BEB_OUT, OUTPUT);
+  digitalWrite(PIN_BEB_OUT, LOW);
+  PWM_INICIAR();
+  salidaMotor(0);
+  PWM_ESCRIBIR(0);
+  digitalWrite(PIN_XSHUT, LOW);
+  Wire.begin(21, 22);
+
+  mmActual = medirPosicion();
+  estado = estadoPorPosicion(mmActual);
+  Serial.printf("Posicion al encender: %d mm (%s)\n", mmActual, NOMBRE_ESTADO[estado]);
+
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) delay(500);
+  Serial.println(WiFi.status() == WL_CONNECTED ? "WiFi conectado: " + WiFi.localIP().toString() : String("Sin WiFi, sigo igual"));
+
+  configTzTime("<-03>3", "pool.ntp.org", "time.google.com");
+  fbCli.setInsecure();
+  leerConfig();
+  estado = estadoPorPosicion(mmActual);
+  registrar("Encendido (version " VERSION ")");
+}
+
+void loop() {
+  controlMotor();
+  uint32_t ahora = millis();
+
+  if (ahora - tComando > 3000) { tComando = ahora; revisarComando(); }
+  if (publicarPronto) publicar();
+  if (sentido) return;  // mientras se mueve, solo motor y comandos
+
+  if (ahora - tConfig > 60000) { tConfig = ahora; leerConfig(); }
+  if (ahora - tSensores > 10000) { tSensores = ahora; leerSensores(); }
+  if (ahora - tAgenda > 20000) { tAgenda = ahora; agenda(); }
+  if (ahora - tPublicar > 30000) publicar();
+
+  if (cerrarPendiente && estado == ABIERTA && ahora - tReintento > 60000) {
+    cerrarPendiente = false;
+    registrar("Reintento de cierre");
+    arrancar(-1);
+  }
+  if (tChequeoCierre && ahora - tChequeoCierre > 5UL * 60000) {
+    tChequeoCierre = 0;
+    if (estado != CERRADA && !cerrarPendiente)
+      alerta("Ya paso la hora de cierre y la puerta no esta cerrada.");
+  }
+}
