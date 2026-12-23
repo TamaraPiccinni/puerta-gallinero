@@ -7,9 +7,9 @@
 #define WIFI_PASS     "clave_del_wifi"
 
 // Firebase (Configuración del proyecto > General)
-#define FB_API_KEY    "AIza..."
+#define FB_API_KEY    "AIzaSyCcAOzqwTHAHQsiOM-nFNft24IA-kmSoWU"
 // Realtime Database, sin https:// ni barra final
-#define FB_DB_HOST    "puerta-gallinero-default-rtdb.firebaseio.com"
+#define FB_DB_HOST    "puerta-gallinero-49555-default-rtdb.firebaseio.com"
 // Usuario del ESP32 (Authentication > Usuarios > Agregar usuario)
 #define FB_EMAIL      "esp32@gallinero.local"
 #define FB_PASSWORD   "una_clave_larga_solo_para_el_esp32"

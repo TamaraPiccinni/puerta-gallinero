@@ -9,7 +9,7 @@ ESP32 en el gallinero ── WiFi de casa ── Foscam 192.168.1.170:88
 
 ## 1. Proyecto de Firebase (una sola vez)
 
-1. Entrar a https://console.firebase.google.com y crear el proyecto `puerta-gallinero` (sin Analytics).
+1. Entrar a https://console.firebase.google.com y crear el proyecto `puerta-gallinero` (ID `puerta-gallinero-49555`, sin Analytics).
 2. **Authentication > Método de acceso:** activar **Google** y **Correo electrónico/contraseña**.
 3. **Authentication > Usuarios > Agregar usuario:** crear el usuario del ESP32 (por ejemplo `esp32@gallinero.local` con una clave larga). Copiar su **UID**.
 4. **Realtime Database > Crear base de datos** (ubicación `us-central1`, modo bloqueado).
@@ -28,7 +28,7 @@ firebase login
 firebase deploy
 ```
 
-Eso sube las reglas de la base (`database.rules.json`) y la app (`app/`). La app queda en `https://puerta-gallinero.web.app`. En el celular: abrirla en Chrome, menú de tres puntos > **Agregar a pantalla principal** (o "Instalar app").
+Eso sube las reglas de la base (`database.rules.json`) y la app (`app/`). La app queda en `https://puerta-gallinero-49555.web.app`. En el celular: abrirla en Chrome, menú de tres puntos > **Agregar a pantalla principal** (o "Instalar app").
 
 ## 3. Avisos por WhatsApp (CallMeBot)
 
