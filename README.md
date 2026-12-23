@@ -31,7 +31,7 @@ firebase.json, database.rules.ejemplo.json   publicación de la app y modelo de 
 - [x] Diseño mecánico (husillo, carro con juego anti-aplastamiento, patines, soporte superior)
 - [x] Marco de madera y guías
 - [x] Prueba de banco: láser
-- [ ] Prueba de banco: motor
+- [x] Prueba de banco: motor (el RobotGroup falló; se usa otro motor)
 - [ ] Montaje de la mecánica
 - [x] Firmware completo escrito (falta probarlo en el ESP32)
 - [x] App para el celular escrita (falta crear el proyecto de Firebase y publicarla)
