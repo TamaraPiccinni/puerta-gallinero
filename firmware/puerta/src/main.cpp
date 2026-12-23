@@ -91,6 +91,7 @@ WiFiClientSecure fbCli;
 HTTPClient fbHttp;
 String idToken;
 uint32_t tToken = 0;
+uint32_t tProxLogin = 0, esperaLogin = 30000;  // espera creciente si falla el login
 bool publicarPronto = true;
 uint32_t tComando = 0, tConfig = 0, tSensores = 0, tAgenda = 0, tPublicar = 0;
 
@@ -137,6 +138,7 @@ float solMinutos(int diaDelAnio, bool amanecer) {
 // Firebase (REST)
 // =====================================================================
 bool fbLogin() {
+  if (tProxLogin && (int32_t)(millis() - tProxLogin) < 0) return false;  // esperando para no bloquear la cuenta
   WiFiClientSecure c;
   c.setInsecure();
   HTTPClient h;
@@ -157,7 +159,9 @@ bool fbLogin() {
       Serial.printf("  Motivo: %s\n", (const char*)(e["error"]["message"] | "desconocido"));
     }
     h.end();
-    delay(5000);
+    tProxLogin = millis() + esperaLogin;
+    Serial.printf("  Reintento en %lu s\n", esperaLogin / 1000);
+    esperaLogin = min(esperaLogin * 2, 15UL * 60 * 1000);
     return false;
   }
   JsonDocument r;
@@ -165,6 +169,8 @@ bool fbLogin() {
   h.end();
   idToken = r["idToken"].as<String>();
   tToken = millis();
+  tProxLogin = 0;
+  esperaLogin = 30000;
   Serial.println("Firebase: sesion iniciada");
   return idToken.length() > 0;
 }
