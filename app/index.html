@@ -115,7 +115,7 @@
         <label>Cerrada (mm) <span class="en-linea"><input type="number" name="mmCerrada"><button type="button" class="enlace" data-usar="mmCerrada">Usar medida actual</button></span></label>
         <label class="interruptor"><input type="checkbox" name="invertir"> Invertir sentido del motor</label>
         <label class="interruptor"><input type="checkbox" name="cerrarPorTiempo"> Cerrar por tiempo (baja lo mismo que tardó en subir)</label>
-        <label>Segundos de bajada (0 = automático; última apertura: <strong id="segApertura">—</strong> s) <input type="number" name="segundosBajada" min="0" max="300" step="0.5"></label>
+        <label>Segundos de bajada (0 = automático; última apertura: <strong id="segApertura">—</strong> s) <input type="number" name="segundosBajada" min="0" max="300" step="1"></label>
         <label class="interruptor"><input type="checkbox" name="detectarObstaculo"> Detectar obstáculos al cerrar (si está apagado, baja de una)</label>
         <label>Sensibilidad al cerrar: segundos sin bajar antes de frenar (2 a 15) <input type="number" name="segundosCerrar" min="2" max="15"></label>
         <p class="suave chico">Menos segundos = frena más rápido si hay una gallina, pero puede frenarse sola si la chapa roza. Más segundos = cierra aunque roce, pero aprieta más fuerte si hay algo abajo.</p>
