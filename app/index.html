@@ -90,6 +90,7 @@
       <div class="fila"><span>Batería</span><span id="bateria">—</span></div>
       <div class="fila"><span>Señal WiFi</span><span id="wifi">—</span></div>
       <div class="fila"><span>Último contacto</span><span id="contacto">—</span></div>
+      <div class="fila"><span>Reloj</span><span id="reloj">—</span></div>
       <div class="fila"><span>Versión</span><span id="version">—</span></div>
     </section>
 
@@ -101,9 +102,12 @@
     <details class="tarjeta ajustes">
       <summary>Ajustes</summary>
       <form id="formConfig">
-        <label class="interruptor"><input type="checkbox" name="automatico"> Abrir y cerrar solo según el sol</label>
-        <label>Abrir, minutos después del amanecer <input type="number" name="margenAbrir" step="5"></label>
-        <label>Cerrar, minutos después de la puesta del sol <input type="number" name="margenCerrar" step="5"></label>
+        <label class="interruptor"><input type="checkbox" name="automatico"> Abrir y cerrar solo</label>
+        <label>Horario <select name="modoHorario"><option value="sol">Según el sol</option><option value="fijo">Horas fijas</option></select></label>
+        <label>Si es según el sol: abrir, minutos después del amanecer <input type="number" name="margenAbrir" step="5"></label>
+        <label>Si es según el sol: cerrar, minutos después de la puesta <input type="number" name="margenCerrar" step="5"></label>
+        <label>Si son horas fijas: abrir a las <input type="time" name="horaAbrir"></label>
+        <label>Si son horas fijas: cerrar a las <input type="time" name="horaCerrar"></label>
         <h3>Calibración del láser</h3>
         <p class="suave chico">Con la puerta arriba del todo tocá "Usar medida actual" en Abierta; con la puerta abajo, en Cerrada. Distancia actual: <strong id="mmActual">—</strong> mm. <button type="button" class="enlace" data-accion="medir">Medir</button></p>
         <label>Abierta (mm) <span class="en-linea"><input type="number" name="mmAbierta"><button type="button" class="enlace" data-usar="mmAbierta">Usar medida actual</button></span></label>

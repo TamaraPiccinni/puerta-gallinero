@@ -20,6 +20,9 @@
 #include <time.h>
 #include <math.h>
 #include "mbedtls/base64.h"
+#include <RTClib.h>
+#include <sys/time.h>
+#include "esp_sntp.h"
 #include "secrets.h"
 
 #define VERSION "1.0.0"
@@ -64,7 +67,16 @@ struct Config {
   bool usarBebedero = false;
   int umbralBebedero = 400;
   String camIp = CAM_IP;   // el router de Starlink no permite reservar IP
+  bool horarioFijo = false; // false = según el sol; true = horas fijas
+  int fijoAbrir = 6 * 60;   // minutos desde medianoche
+  int fijoCerrar = 20 * 60;
 } cfg;
+
+// Reloj DS3231 (mismo bus I2C que el láser): guarda la hora aunque se corte todo
+RTC_DS3231 rtc;
+bool rtcOk = false;
+volatile bool ntpRecienSincronizado = false;
+void alSincronizarNtp(struct timeval*) { ntpRecienSincronizado = true; }
 
 enum Estado { DESCONOCIDA, ABIERTA, CERRADA, SUBIENDO, BAJANDO, DETENIDA, TRABADA };
 const char* NOMBRE_ESTADO[] = {"desconocida", "abierta", "cerrada", "subiendo", "bajando", "detenida", "trabada"};
@@ -515,8 +527,13 @@ void agenda() {
   if (!getLocalTime(&t, 10)) return;
   int dia = t.tm_yday + 1;
   int ahora = t.tm_hour * 60 + t.tm_min;
-  minAbrir = lround(solMinutos(dia, true)) + cfg.margenAbrir;
-  minCerrar = lround(solMinutos(dia, false)) + cfg.margenCerrar;
+  if (cfg.horarioFijo) {
+    minAbrir = cfg.fijoAbrir;
+    minCerrar = cfg.fijoCerrar;
+  } else {
+    minAbrir = lround(solMinutos(dia, true)) + cfg.margenAbrir;
+    minCerrar = lround(solMinutos(dia, false)) + cfg.margenCerrar;
+  }
   bool deberiaAbierta = ahora >= minAbrir && ahora < minCerrar;
 
   if (!agendaIniciada) {  // al arrancar: dejar la puerta como corresponde a esta hora
@@ -562,6 +579,10 @@ void leerConfig() {
   cfg.usarBidon = d["usarBidon"] | cfg.usarBidon;
   cfg.usarBebedero = d["usarBebedero"] | cfg.usarBebedero;
   cfg.umbralBebedero = d["umbralBebedero"] | cfg.umbralBebedero;
+  cfg.horarioFijo = String(d["modoHorario"] | (cfg.horarioFijo ? "fijo" : "sol")) == "fijo";
+  int h1, m1, h2, m2;
+  if (sscanf(d["horaAbrir"] | "", "%d:%d", &h1, &m1) == 2) cfg.fijoAbrir = h1 * 60 + m1;
+  if (sscanf(d["horaCerrar"] | "", "%d:%d", &h2, &m2) == 2) cfg.fijoCerrar = h2 * 60 + m2;
   const char* ip = d["camIp"] | "";
   if (strlen(ip) >= 7) cfg.camIp = ip;
 }
@@ -595,6 +616,8 @@ void publicar() {
   d["abre"] = hhmm(minAbrir);
   d["cierra"] = hhmm(minCerrar);
   d["automatico"] = cfg.automatico;
+  d["modoHorario"] = cfg.horarioFijo ? "fijo" : "sol";
+  d["reloj"] = rtcOk ? "DS3231" : "sin reloj";
   d["reintentoPendiente"] = cerrarPendiente;
   d["version"] = VERSION;
   d["ultimoContacto"][".sv"] = "timestamp";
@@ -623,6 +646,15 @@ void setup() {
   digitalWrite(PIN_XSHUT, LOW);
   Wire.begin(21, 22);
 
+  rtcOk = rtc.begin(&Wire);
+  if (rtcOk && !rtc.lostPower()) {
+    struct timeval tv = {(time_t)rtc.now().unixtime(), 0};  // el DS3231 guarda la hora UTC
+    settimeofday(&tv, nullptr);
+    Serial.println("Reloj DS3231: hora cargada");
+  } else {
+    Serial.println(rtcOk ? "Reloj DS3231: sin hora (se ajusta con internet)" : "Reloj DS3231: no encontrado");
+  }
+
   mmActual = medirPosicion();
   estado = estadoPorPosicion(mmActual);
   Serial.printf("Posicion al encender: %d mm (%s)\n", mmActual, NOMBRE_ESTADO[estado]);
@@ -633,7 +665,10 @@ void setup() {
   for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) delay(500);
   Serial.println(WiFi.status() == WL_CONNECTED ? "WiFi conectado: " + WiFi.localIP().toString() : String("Sin WiFi, sigo igual"));
 
+  sntp_set_time_sync_notification_cb(alSincronizarNtp);
   configTzTime("<-03>3", "pool.ntp.org", "time.google.com");
+  setenv("TZ", "<-03>3", 1);
+  tzset();
   fbCli.setInsecure();
   leerConfig();
   estado = estadoPorPosicion(mmActual);
@@ -649,6 +684,10 @@ void loop() {
   if (publicarPronto) publicar();
   if (sentido) return;  // mientras se mueve, solo motor y comandos
 
+  if (ntpRecienSincronizado) {
+    ntpRecienSincronizado = false;
+    if (rtcOk) { rtc.adjust(DateTime((uint32_t)time(nullptr))); Serial.println("Reloj DS3231: hora actualizada por internet"); }
+  }
   if (ahora - tConfig > 60000) { tConfig = ahora; leerConfig(); }
   if (ahora - tSensores > 10000) { tSensores = ahora; leerSensores(); }
   if (ahora - tAgenda > 20000) { tAgenda = ahora; agenda(); }

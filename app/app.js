@@ -99,7 +99,8 @@ function pintarEstado() {
   chip($("bebedero"), e.bebedero);
   $("abre").textContent = e.abre || "—";
   $("cierra").textContent = e.cierra || "—";
-  $("modo").textContent = e.automatico === false ? "Manual" : "Automático";
+  $("modo").textContent = e.automatico === false ? "Manual" : e.modoHorario === "fijo" ? "Horas fijas" : "Según el sol";
+  $("reloj").textContent = e.reloj || "—";
   $("modo").className = "chip " + (e.automatico === false ? "" : "ok");
   $("bateria").textContent = e.bateria > 0 ? `${e.bateria.toFixed(2)} V` : "Sin medir";
   $("wifi").textContent = e.rssi ? `${e.rssi} dBm (${e.rssi > -60 ? "buena" : e.rssi > -75 ? "regular" : "débil"})` : "—";
@@ -180,7 +181,8 @@ function pintarHistorial(datos) {
 // ---------- Ajustes ----------
 const form = $("formConfig");
 const POR_DEFECTO = { automatico: true, margenAbrir: 0, margenCerrar: 30, mmAbierta: 80, mmCerrada: 400,
-  invertir: false, usarBidon: false, usarBebedero: false, umbralBebedero: 400, camIp: "192.168.1.170" };
+  invertir: false, usarBidon: false, usarBebedero: false, umbralBebedero: 400, camIp: "192.168.1.170",
+  modoHorario: "sol", horaAbrir: "06:00", horaCerrar: "20:00" };
 
 function llenarConfig(c) {
   const v = { ...POR_DEFECTO, ...c };
@@ -196,7 +198,7 @@ form.addEventListener("submit", async (ev) => {
   const datos = {};
   for (const k of Object.keys(POR_DEFECTO)) {
     const campo = form.elements[k];
-    datos[k] = campo.type === "checkbox" ? campo.checked : campo.type === "text" ? campo.value.trim() : Number(campo.value);
+    datos[k] = campo.type === "checkbox" ? campo.checked : campo.type === "number" ? Number(campo.value) : campo.value.trim();
   }
   await update(ref(db, "config"), datos);
   $("guardado").hidden = false;
