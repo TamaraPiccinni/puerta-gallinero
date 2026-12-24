@@ -77,5 +77,5 @@ El ESP32 le pide una foto a la Foscam por la red de casa (`snapPicture2`, puerto
 | Bebedero, tornillo 1 | 32 |
 | Bebedero, tornillo 2 (más 100k a GND) | 33 |
 | Batería B+ por divisor 100k / 100k a GND | 34 |
-| Reloj DS3231 SDA / SCL (mismos cables que el láser) · VCC a 3V3 | 21 / 22 |
+| Reloj DS1302 DAT / CLK / RST · VCC a 3V3 · GND | 19 / 18 / 23 |
 | Pulsador manual (la otra pata a GND): abre, cierra o para | 13 |

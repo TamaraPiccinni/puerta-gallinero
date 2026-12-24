@@ -20,7 +20,8 @@
 #include <time.h>
 #include <math.h>
 #include "mbedtls/base64.h"
-#include <RTClib.h>
+#include <ThreeWire.h>
+#include <RtcDS1302.h>
 #include <sys/time.h>
 #include "esp_sntp.h"
 #include "secrets.h"
@@ -72,8 +73,10 @@ struct Config {
   int fijoCerrar = 20 * 60;
 } cfg;
 
-// Reloj DS3231 (mismo bus I2C que el láser): guarda la hora aunque se corte todo
-RTC_DS3231 rtc;
+// Reloj DS1302 (módulo MH-Real-Time Clock): guarda la hora aunque se corte todo
+// DAT -> 19, CLK -> 18, RST -> 23, VCC -> 3V3, GND -> GND
+ThreeWire rtcCable(19, 18, 23);  // DAT, CLK, RST
+RtcDS1302<ThreeWire> rtc(rtcCable);
 bool rtcOk = false;
 volatile bool ntpRecienSincronizado = false;
 void alSincronizarNtp(struct timeval*) { ntpRecienSincronizado = true; }
@@ -617,7 +620,7 @@ void publicar() {
   d["cierra"] = hhmm(minCerrar);
   d["automatico"] = cfg.automatico;
   d["modoHorario"] = cfg.horarioFijo ? "fijo" : "sol";
-  d["reloj"] = rtcOk ? "DS3231" : "sin reloj";
+  d["reloj"] = rtc.IsDateTimeValid() && rtc.GetDateTime().Year() >= 2025 ? "DS1302 con hora" : "DS1302 sin hora";
   d["reintentoPendiente"] = cerrarPendiente;
   d["version"] = VERSION;
   d["ultimoContacto"][".sv"] = "timestamp";
@@ -646,13 +649,19 @@ void setup() {
   digitalWrite(PIN_XSHUT, LOW);
   Wire.begin(21, 22);
 
-  rtcOk = rtc.begin(&Wire);
-  if (rtcOk && !rtc.lostPower()) {
-    struct timeval tv = {(time_t)rtc.now().unixtime(), 0};  // el DS3231 guarda la hora UTC
-    settimeofday(&tv, nullptr);
-    Serial.println("Reloj DS3231: hora cargada");
-  } else {
-    Serial.println(rtcOk ? "Reloj DS3231: sin hora (se ajusta con internet)" : "Reloj DS3231: no encontrado");
+  rtc.Begin();
+  if (rtc.GetIsWriteProtected()) rtc.SetIsWriteProtected(false);
+  if (!rtc.GetIsRunning()) rtc.SetIsRunning(true);
+  {
+    RtcDateTime t = rtc.GetDateTime();
+    rtcOk = true;  // el DS1302 no confirma su presencia; se valida por la fecha
+    if (rtc.IsDateTimeValid() && t.Year() >= 2025 && t.Year() < 2100) {
+      struct timeval tv = {(time_t)t.Unix32Time(), 0};  // guarda la hora UTC
+      settimeofday(&tv, nullptr);
+      Serial.printf("Reloj DS1302: hora cargada (%04u-%02u-%02u %02u:%02u UTC)\n", t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute());
+    } else {
+      Serial.println("Reloj DS1302: sin hora valida (se ajusta con internet; si sigue, revisar cables)");
+    }
   }
 
   mmActual = medirPosicion();
@@ -686,7 +695,12 @@ void loop() {
 
   if (ntpRecienSincronizado) {
     ntpRecienSincronizado = false;
-    if (rtcOk) { rtc.adjust(DateTime((uint32_t)time(nullptr))); Serial.println("Reloj DS3231: hora actualizada por internet"); }
+    if (rtcOk) {
+      RtcDateTime t;
+      t.InitWithUnix32Time((uint32_t)time(nullptr));
+      rtc.SetDateTime(t);
+      Serial.println("Reloj DS1302: hora actualizada por internet");
+    }
   }
   if (ahora - tConfig > 60000) { tConfig = ahora; leerConfig(); }
   if (ahora - tSensores > 10000) { tSensores = ahora; leerSensores(); }
