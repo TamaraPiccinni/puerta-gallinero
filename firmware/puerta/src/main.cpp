@@ -394,6 +394,13 @@ void arrancar(int dir) {
     }
     if (msObjetivo == 0 && cfg.segundosAbrir <= 0)
       registrar("Sin calibrar: toca Parar cuando llegue y anota los segundos");
+    if (dir > 0 && cfg.segundosAbrir > 0 && msObjetivo < 300) {  // ya está arriba: no forzar contra el soporte
+      estado = ABIERTA;
+      memoria.putUChar("estado", (uint8_t)ABIERTA);
+      registrar("Ya estaba abierta (si no es asi, toca 'Esta cerrada' en Ajustes)");
+      publicarPronto = true;
+      return;
+    }
   }
   sentido = dir;
   pwm = PWM_ARRANQUE;
