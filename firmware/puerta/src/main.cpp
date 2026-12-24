@@ -81,8 +81,8 @@ struct Config {
   bool cerrarPorTiempo = true;     // baja durante el tiempo que tardó en subir (más preciso que el láser abajo)
   int segundosBajada = 0;          // 0 = automático (tiempo de la última apertura completa)
   bool usarLaser = false;          // false = todo por tiempo (el láser lee mal con sol)
-  float segundosAbrir = 0;         // tiempo de subida completa (0 = sin calibrar)
-  float segundosBajar = 0;         // tiempo de bajada completa (0 = igual que subir + 1 s)
+  float segundosAbrir = 63;        // tiempo de subida completa (medido en la puerta)
+  float segundosBajar = 59;        // tiempo de bajada completa (medido en la puerta)
 } cfg;
 
 // Posición estimada por tiempo: 0 = cerrada, 1 = abierta
