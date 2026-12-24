@@ -90,6 +90,7 @@ bool laserOk = false;
 int sentido = 0, pwm = 0, mmActual = -1, mmRef = -1;
 uint32_t tInicio = 0, tPaso = 0, tUltCambio = 0;
 int reintentos = 0;
+int empujones = 0;  // intentos de destrabar al abrir
 bool cerrarPendiente = false;
 uint32_t tReintento = 0, tChequeoCierre = 0;
 
@@ -330,6 +331,7 @@ void arrancar(int dir) {
   PWM_ESCRIBIR(pwm);
   salidaMotor(dir);
   tInicio = tPaso = tUltCambio = millis();
+  empujones = 0;
   mmRef = leerMm();
   estado = dir > 0 ? SUBIENDO : BAJANDO;
   publicarPronto = true;
@@ -367,6 +369,20 @@ void controlMotor() {
   if (!quieta) return;
 
   if (sentido > 0) {
+    if (empujones < 3) {  // se enganchó un patín: retrocede un poco y vuelve a empujar
+      empujones++;
+      registrar("Se engancho al abrir, destrabando (" + String(empujones) + "/3)");
+      salidaMotor(-1);
+      PWM_ESCRIBIR(255);
+      delay(350);
+      salidaMotor(0);
+      delay(150);
+      salidaMotor(1);
+      pwm = 255;
+      PWM_ESCRIBIR(pwm);
+      tInicio = tUltCambio = millis() - GRACIA_MS + 1500;  // vuelve a medir enseguida
+      return;
+    }
     detener(TRABADA);
     alerta("La puerta se trabo al abrir.");
     return;
