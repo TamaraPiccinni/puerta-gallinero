@@ -41,7 +41,7 @@ const int PIN_BOTON = 13;      // pulsador manual entre el pin y GND
 const float LATITUD = -31.74, LONGITUD = -64.44, ZONA_HORARIA = -3;
 
 // ---------- Movimiento ----------
-const uint32_t TIEMPO_MAX_MS = 100000; // corte de seguridad (engranajes 32:32, ~70 s de recorrido)
+const uint32_t TIEMPO_MAX_MS = 240000; // corte de seguridad (alcanza para engranajes con reducción)
 const uint32_t GRACIA_MS = 6000;       // al arrancar, el carro tiene 25 mm de juego
 const uint32_t QUIETO_MS = 2500;       // sin cambio de distancia = frenada
 const int PWM_ARRANQUE = 140;          // arranca con fuerza para vencer el rozamiento
