@@ -106,6 +106,7 @@ function pintarEstado() {
   $("wifi").textContent = e.rssi ? `${e.rssi} dBm (${e.rssi > -60 ? "buena" : e.rssi > -75 ? "regular" : "débil"})` : "—";
   $("contacto").textContent = hace(e.ultimoContacto);
   $("version").textContent = e.version || "—";
+  $("segApertura").textContent = e.segApertura > 0 ? e.segApertura : "—";
   $("mmActual").textContent = e.mm > 0 ? e.mm : "—";
 
   // Alertas en la app: se ven al abrirla
@@ -183,7 +184,7 @@ function pintarHistorial(datos) {
 const form = $("formConfig");
 const POR_DEFECTO = { automatico: true, margenAbrir: 0, margenCerrar: 30, mmAbierta: 80, mmCerrada: 400,
   invertir: false, usarBidon: false, usarBebedero: false, umbralBebedero: 400, camIp: "192.168.1.170",
-  modoHorario: "sol", horaAbrir: "06:00", horaCerrar: "20:00", segundosCerrar: 6, detectarObstaculo: false };
+  modoHorario: "sol", horaAbrir: "06:00", horaCerrar: "20:00", segundosCerrar: 6, detectarObstaculo: false, cerrarPorTiempo: true, segundosBajada: 0 };
 
 function llenarConfig(c) {
   const v = { ...POR_DEFECTO, ...c };

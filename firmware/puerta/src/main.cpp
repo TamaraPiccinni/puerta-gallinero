@@ -20,6 +20,7 @@
 #include <time.h>
 #include <math.h>
 #include "mbedtls/base64.h"
+#include <Preferences.h>
 #include <ThreeWire.h>
 #include <RtcDS1302.h>
 #include <sys/time.h>
@@ -73,7 +74,14 @@ struct Config {
   int fijoCerrar = 20 * 60;
   int segundosCerrar = 6;   // sin avanzar al cerrar antes de considerar que algo la frenó
   bool detectarObstaculo = false;  // si está apagado, baja de una hasta la medida de cerrada
+  bool cerrarPorTiempo = true;     // baja durante el tiempo que tardó en subir (más preciso que el láser abajo)
+  int segundosBajada = 0;          // 0 = automático (tiempo de la última apertura completa)
 } cfg;
+
+Preferences memoria;
+uint32_t msApertura = 0;     // cuánto tardó la última apertura completa
+uint32_t msCierre = 0;       // duración calculada para el cierre en curso
+bool abriendoDesdeCerrada = false;
 
 // Reloj DS1302 (módulo MH-Real-Time Clock): guarda la hora aunque se corte todo
 // DAT -> 19, CLK -> 18, RST -> 23, VCC -> 3V3, GND -> GND
@@ -353,6 +361,16 @@ void arrancar(int dir) {
   pwm = PWM_ARRANQUE;
   PWM_ESCRIBIR(pwm);
   salidaMotor(dir);
+  abriendoDesdeCerrada = dir > 0 && estado == CERRADA;
+  msCierre = 0;
+  if (dir < 0 && cfg.cerrarPorTiempo) {
+    uint32_t base = cfg.segundosBajada > 0 ? (uint32_t)cfg.segundosBajada * 1000 : msApertura;
+    if (base > 0) {
+      int pct = posicionPct();
+      float fr = pct >= 0 ? constrain(pct / 100.0f, 0.05f, 1.0f) : 1.0f;
+      msCierre = (uint32_t)(base * fr) + 800;  // un poquito más para que apoye bien
+    }
+  }
   tInicio = tPaso = tUltCambio = millis();
   empujones = 0;
   forzado = false;
@@ -382,8 +400,21 @@ void controlMotor() {
   }
 
   if (sentido > 0 && mm > 0 && mm <= cfg.mmAbierta) {
+    uint32_t dur = ahora - tInicio;
     detener(ABIERTA);
-    registrar("Puerta abierta");
+    if (abriendoDesdeCerrada && empujones == 0 && dur > 3000) {  // apertura completa y limpia: aprende el tiempo
+      msApertura = dur;
+      memoria.putUInt("msApertura", msApertura);
+    }
+    registrar("Puerta abierta (" + String(dur / 1000.0, 1) + " s)");
+    return;
+  }
+
+  if (sentido < 0 && msCierre > 0 && ahora - tInicio >= msCierre) {  // cierre por tiempo
+    detener(CERRADA);
+    reintentos = 0;
+    cerrarPendiente = false;
+    registrar("Puerta cerrada por tiempo (" + String(msCierre / 1000.0, 1) + " s)");
     return;
   }
 
@@ -646,6 +677,8 @@ void leerConfig() {
   if (sscanf(d["horaAbrir"] | "", "%d:%d", &h1, &m1) == 2) cfg.fijoAbrir = h1 * 60 + m1;
   if (sscanf(d["horaCerrar"] | "", "%d:%d", &h2, &m2) == 2) cfg.fijoCerrar = h2 * 60 + m2;
   cfg.detectarObstaculo = d["detectarObstaculo"] | cfg.detectarObstaculo;
+  cfg.cerrarPorTiempo = d["cerrarPorTiempo"] | cfg.cerrarPorTiempo;
+  cfg.segundosBajada = constrain((int)(d["segundosBajada"] | cfg.segundosBajada), 0, 300);
   cfg.segundosCerrar = constrain((int)(d["segundosCerrar"] | cfg.segundosCerrar), 2, 15);
   const char* ip = d["camIp"] | "";
   if (strlen(ip) >= 7) cfg.camIp = ip;
@@ -682,6 +715,7 @@ void publicar() {
   d["cierra"] = hhmm(minCerrar);
   d["automatico"] = cfg.automatico;
   d["modoHorario"] = cfg.horarioFijo ? "fijo" : "sol";
+  d["segApertura"] = msApertura ? round(msApertura / 100.0) / 10.0 : 0;
   d["reloj"] = rtc.IsDateTimeValid() && rtc.GetDateTime().Year() >= 2025 ? "DS1302 con hora" : "DS1302 sin hora";
   d["reintentoPendiente"] = cerrarPendiente;
   d["version"] = VERSION;
@@ -710,6 +744,8 @@ void setup() {
   PWM_ESCRIBIR(0);
   digitalWrite(PIN_XSHUT, LOW);
   Wire.begin(21, 22);
+  memoria.begin("puerta", false);
+  msApertura = memoria.getUInt("msApertura", 0);
 
   rtc.Begin();
   if (rtc.GetIsWriteProtected()) rtc.SetIsWriteProtected(false);
