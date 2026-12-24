@@ -43,7 +43,7 @@ const float LATITUD = -31.74, LONGITUD = -64.44, ZONA_HORARIA = -3;
 // ---------- Movimiento ----------
 const uint32_t TIEMPO_MAX_MS = 240000; // corte de seguridad (alcanza para engranajes con reducción)
 const uint32_t GRACIA_MS = 6000;       // al arrancar, el carro tiene 25 mm de juego
-const uint32_t QUIETO_MS = 2000;       // sin avance = frenada
+const uint32_t QUIETO_MS = 3000;       // sin avance = frenada
 const int PWM_ARRANQUE = 140;          // arranca con fuerza para vencer el rozamiento
 const int TOL_MM = 10;  // margen para considerar que apoyó en el umbral
 const int MAX_REINTENTOS = 3;
@@ -282,6 +282,26 @@ int medirPosicion() {
   return n ? suma / n : -1;
 }
 
+// Mediana de las últimas 5 lecturas: descarta saltos sueltos del láser
+int hist[5];
+int nHist = 0, iHist = 0;
+void reiniciarFiltro() { nHist = 0; iHist = 0; }
+int leerFiltrado() {
+  int v = leerMm();
+  if (v <= 0) return -1;
+  hist[iHist] = v;
+  iHist = (iHist + 1) % 5;
+  if (nHist < 5) nHist++;
+  int t[5];
+  for (int i = 0; i < nHist; i++) t[i] = hist[i];
+  for (int i = 1; i < nHist; i++) {  // orden por inserción
+    int x = t[i], j = i - 1;
+    while (j >= 0 && t[j] > x) { t[j + 1] = t[j]; j--; }
+    t[j + 1] = x;
+  }
+  return t[nHist / 2];
+}
+
 int posicionPct() {
   if (mmActual < 0 || cfg.mmCerrada <= cfg.mmAbierta) return -1;
   long p = 100L * (cfg.mmCerrada - mmActual) / (cfg.mmCerrada - cfg.mmAbierta);
@@ -332,7 +352,8 @@ void arrancar(int dir) {
   salidaMotor(dir);
   tInicio = tPaso = tUltCambio = millis();
   empujones = 0;
-  mmRef = leerMm();
+  reiniciarFiltro();
+  mmRef = leerFiltrado();
   estado = dir > 0 ? SUBIENDO : BAJANDO;
   publicarPronto = true;
 }
@@ -347,12 +368,12 @@ void controlMotor() {
     PWM_ESCRIBIR(pwm);
   }
 
-  int mm = leerMm();
+  int mm = leerFiltrado();
   if (mm > 0) {
     mmActual = mm;
     // Avance real: solo cuenta si supera la mejor marca en el sentido del movimiento
     // (el ruido del láser sube y baja unos mm y antes reiniciaba el contador)
-    bool avanza = sentido < 0 ? (mm > mmRef + 6) : (mm < mmRef - 6);
+    bool avanza = sentido < 0 ? (mm > mmRef + 5) : (mm < mmRef - 5);
     if (mmRef < 0 || avanza) { mmRef = mm; tUltCambio = ahora; }
   }
 
