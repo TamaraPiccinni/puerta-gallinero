@@ -72,6 +72,7 @@ struct Config {
   int fijoAbrir = 6 * 60;   // minutos desde medianoche
   int fijoCerrar = 20 * 60;
   int segundosCerrar = 6;   // sin avanzar al cerrar antes de considerar que algo la frenó
+  bool detectarObstaculo = false;  // si está apagado, baja de una hasta la medida de cerrada
 } cfg;
 
 // Reloj DS1302 (módulo MH-Real-Time Clock): guarda la hora aunque se corte todo
@@ -92,6 +93,7 @@ int sentido = 0, pwm = 0, mmActual = -1, mmRef = -1;
 uint32_t tInicio = 0, tPaso = 0, tUltCambio = 0;
 int reintentos = 0;
 int empujones = 0;  // intentos de destrabar al abrir
+bool forzado = false;  // cierre sin detección de obstáculos
 bool cerrarPendiente = false;
 uint32_t tReintento = 0, tChequeoCierre = 0;
 
@@ -353,6 +355,7 @@ void arrancar(int dir) {
   salidaMotor(dir);
   tInicio = tPaso = tUltCambio = millis();
   empujones = 0;
+  forzado = false;
   reiniciarFiltro();
   mmRef = leerFiltrado();
   estado = dir > 0 ? SUBIENDO : BAJANDO;
@@ -384,13 +387,22 @@ void controlMotor() {
     return;
   }
 
+  if (sentido < 0 && mm > 0 && mm >= cfg.mmCerrada - 3) {  // llegó abajo (medida filtrada)
+    detener(CERRADA);
+    reintentos = 0;
+    cerrarPendiente = false;
+    registrar("Puerta cerrada");
+    return;
+  }
+
   if (ahora - tInicio > TIEMPO_MAX_MS) {
     detener(TRABADA);
     alerta("La puerta tardo demasiado y se corto el motor. Revisa el mecanismo.");
     return;
   }
 
-  uint32_t espera = sentido < 0 ? (uint32_t)cfg.segundosCerrar * 1000 : QUIETO_MS;
+  bool sinDeteccion = sentido < 0 && (forzado || !cfg.detectarObstaculo);
+  uint32_t espera = sinDeteccion ? 15000 : (sentido < 0 ? (uint32_t)cfg.segundosCerrar * 1000 : QUIETO_MS);
   bool quieta = ahora - tInicio > GRACIA_MS && ahora - tUltCambio > espera;
   if (!quieta) return;
 
@@ -415,6 +427,11 @@ void controlMotor() {
   }
 
   // Bajando y se frenó
+  if (sinDeteccion && mmActual < cfg.mmCerrada - TOL_MM) {  // 15 s sin bajar: no insistir
+    detener(TRABADA);
+    alerta("La puerta no pudo bajar (15 s sin moverse). Revisa las guias.");
+    return;
+  }
   if (mmActual >= cfg.mmCerrada - TOL_MM) {
     detener(CERRADA);
     reintentos = 0;
@@ -628,6 +645,7 @@ void leerConfig() {
   int h1, m1, h2, m2;
   if (sscanf(d["horaAbrir"] | "", "%d:%d", &h1, &m1) == 2) cfg.fijoAbrir = h1 * 60 + m1;
   if (sscanf(d["horaCerrar"] | "", "%d:%d", &h2, &m2) == 2) cfg.fijoCerrar = h2 * 60 + m2;
+  cfg.detectarObstaculo = d["detectarObstaculo"] | cfg.detectarObstaculo;
   cfg.segundosCerrar = constrain((int)(d["segundosCerrar"] | cfg.segundosCerrar), 2, 15);
   const char* ip = d["camIp"] | "";
   if (strlen(ip) >= 7) cfg.camIp = ip;
@@ -642,6 +660,7 @@ void revisarComando() {
   String accion = d["accion"] | "";
   if (accion == "abrir") abrir("Apertura desde la app");
   else if (accion == "cerrar") cerrar("Cierre desde la app");
+  else if (accion == "forzarCierre") { cerrar("Cierre forzado desde la app"); forzado = true; }
   else if (accion == "parar") {
     if (sentido) { cerrarPendiente = false; detener(DETENIDA); registrar("Parada desde la app"); }
   } else if (accion == "foto") subirFoto();

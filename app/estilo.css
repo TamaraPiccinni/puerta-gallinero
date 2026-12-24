@@ -93,3 +93,4 @@ code { font-family: ui-monospace, monospace; }
 .alertas p { margin: 4px 0; }
 form input[type=text] { font: inherit; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--linea); background: var(--fondo); color: var(--texto); width: 100%; }
 form input[type=time], form select { font: inherit; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--linea); background: var(--fondo); color: var(--texto); width: 100%; }
+.botones .forzar { grid-column: 1 / -1; }

@@ -141,6 +141,7 @@ document.querySelectorAll("[data-accion]").forEach((b) => {
   b.addEventListener("click", async () => {
     const accion = b.dataset.accion;
     if (accion === "reiniciar" && !confirm("¿Reiniciar el ESP32?")) return;
+    if (accion === "forzarCierre" && !confirm("Va a bajar sin frenar aunque haya algo abajo. ¿Seguro?")) return;
     const botones = document.querySelectorAll("[data-accion]");
     botones.forEach((x) => (x.disabled = true));
     const msj = $("enviado");
@@ -182,7 +183,7 @@ function pintarHistorial(datos) {
 const form = $("formConfig");
 const POR_DEFECTO = { automatico: true, margenAbrir: 0, margenCerrar: 30, mmAbierta: 80, mmCerrada: 400,
   invertir: false, usarBidon: false, usarBebedero: false, umbralBebedero: 400, camIp: "192.168.1.170",
-  modoHorario: "sol", horaAbrir: "06:00", horaCerrar: "20:00", segundosCerrar: 6 };
+  modoHorario: "sol", horaAbrir: "06:00", horaCerrar: "20:00", segundosCerrar: 6, detectarObstaculo: false };
 
 function llenarConfig(c) {
   const v = { ...POR_DEFECTO, ...c };

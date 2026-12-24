@@ -60,6 +60,7 @@
         <button class="boton principal" data-accion="abrir">Abrir ahora</button>
         <button class="boton principal" data-accion="cerrar">Cerrar ahora</button>
         <button class="boton" data-accion="parar">Parar</button>
+        <button class="boton forzar" data-accion="forzarCierre">Forzar cierre</button>
       </div>
       <p id="enviado" class="suave chico" hidden></p>
     </section>
@@ -113,6 +114,7 @@
         <label>Abierta (mm) <span class="en-linea"><input type="number" name="mmAbierta"><button type="button" class="enlace" data-usar="mmAbierta">Usar medida actual</button></span></label>
         <label>Cerrada (mm) <span class="en-linea"><input type="number" name="mmCerrada"><button type="button" class="enlace" data-usar="mmCerrada">Usar medida actual</button></span></label>
         <label class="interruptor"><input type="checkbox" name="invertir"> Invertir sentido del motor</label>
+        <label class="interruptor"><input type="checkbox" name="detectarObstaculo"> Detectar obstáculos al cerrar (si está apagado, baja de una)</label>
         <label>Sensibilidad al cerrar: segundos sin bajar antes de frenar (2 a 15) <input type="number" name="segundosCerrar" min="2" max="15"></label>
         <p class="suave chico">Menos segundos = frena más rápido si hay una gallina, pero puede frenarse sola si la chapa roza. Más segundos = cierra aunque roce, pero aprieta más fuerte si hay algo abajo.</p>
         <h3>Sensores</h3>
