@@ -82,7 +82,7 @@ struct Config {
   int segundosBajada = 0;          // 0 = automático (tiempo de la última apertura completa)
   bool usarLaser = false;          // false = todo por tiempo (el láser lee mal con sol)
   float segundosAbrir = 0;         // tiempo de subida completa (0 = sin calibrar)
-  float segundosCerrar = 0;        // tiempo de bajada completa (0 = igual que subir + 1 s)
+  float segundosBajar = 0;         // tiempo de bajada completa (0 = igual que subir + 1 s)
 } cfg;
 
 // Posición estimada por tiempo: 0 = cerrada, 1 = abierta
@@ -348,7 +348,7 @@ void salidaMotor(int dir) {
 }
 
 float posicionPorTiempo(uint32_t transcurrido) {
-  float total = sentido > 0 ? cfg.segundosAbrir : (cfg.segundosCerrar > 0 ? cfg.segundosCerrar : cfg.segundosAbrir);
+  float total = sentido > 0 ? cfg.segundosAbrir : (cfg.segundosBajar > 0 ? cfg.segundosBajar : cfg.segundosAbrir);
   if (total <= 0) return posTiempo;
   float avance = transcurrido / (total * 1000.0f);
   float p = posInicio + (sentido > 0 ? avance : -avance);
@@ -389,7 +389,7 @@ void arrancar(int dir) {
     if (dir > 0 && cfg.segundosAbrir > 0)
       msObjetivo = (uint32_t)((1.0f - posTiempo) * cfg.segundosAbrir * 1000);
     if (dir < 0) {
-      float t = cfg.segundosCerrar > 0 ? cfg.segundosCerrar : (cfg.segundosAbrir > 0 ? cfg.segundosAbrir + 1 : 0);
+      float t = cfg.segundosBajar > 0 ? cfg.segundosBajar : (cfg.segundosAbrir > 0 ? cfg.segundosAbrir + 1 : 0);
       if (t > 0) msObjetivo = (uint32_t)(posTiempo * t * 1000) + 800;  // un poco más para que apoye
     }
     if (msObjetivo == 0 && cfg.segundosAbrir <= 0)
@@ -734,7 +734,7 @@ void leerConfig() {
   cfg.detectarObstaculo = d["detectarObstaculo"] | cfg.detectarObstaculo;
   cfg.usarLaser = d["usarLaser"] | cfg.usarLaser;
   cfg.segundosAbrir = constrain((float)(d["segundosAbrir"] | cfg.segundosAbrir), 0.0f, 300.0f);
-  cfg.segundosCerrar = constrain((float)(d["segundosCerrar2"] | cfg.segundosCerrar), 0.0f, 300.0f);
+  cfg.segundosBajar = constrain((float)(d["segundosCerrar2"] | cfg.segundosBajar), 0.0f, 300.0f);
   cfg.cerrarPorTiempo = d["cerrarPorTiempo"] | cfg.cerrarPorTiempo;
   cfg.segundosBajada = constrain((int)(d["segundosBajada"] | cfg.segundosBajada), 0, 300);
   cfg.segundosCerrar = constrain((int)(d["segundosCerrar"] | cfg.segundosCerrar), 2, 15);
