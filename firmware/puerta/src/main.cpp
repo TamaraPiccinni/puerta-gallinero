@@ -71,6 +71,7 @@ struct Config {
   bool horarioFijo = false; // false = según el sol; true = horas fijas
   int fijoAbrir = 6 * 60;   // minutos desde medianoche
   int fijoCerrar = 20 * 60;
+  int segundosCerrar = 6;   // sin avanzar al cerrar antes de considerar que algo la frenó
 } cfg;
 
 // Reloj DS1302 (módulo MH-Real-Time Clock): guarda la hora aunque se corte todo
@@ -389,7 +390,8 @@ void controlMotor() {
     return;
   }
 
-  bool quieta = ahora - tInicio > GRACIA_MS && ahora - tUltCambio > QUIETO_MS;
+  uint32_t espera = sentido < 0 ? (uint32_t)cfg.segundosCerrar * 1000 : QUIETO_MS;
+  bool quieta = ahora - tInicio > GRACIA_MS && ahora - tUltCambio > espera;
   if (!quieta) return;
 
   if (sentido > 0) {
@@ -626,6 +628,7 @@ void leerConfig() {
   int h1, m1, h2, m2;
   if (sscanf(d["horaAbrir"] | "", "%d:%d", &h1, &m1) == 2) cfg.fijoAbrir = h1 * 60 + m1;
   if (sscanf(d["horaCerrar"] | "", "%d:%d", &h2, &m2) == 2) cfg.fijoCerrar = h2 * 60 + m2;
+  cfg.segundosCerrar = constrain((int)(d["segundosCerrar"] | cfg.segundosCerrar), 2, 15);
   const char* ip = d["camIp"] | "";
   if (strlen(ip) >= 7) cfg.camIp = ip;
 }
