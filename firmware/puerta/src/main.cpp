@@ -43,7 +43,7 @@ const float LATITUD = -31.74, LONGITUD = -64.44, ZONA_HORARIA = -3;
 // ---------- Movimiento ----------
 const uint32_t TIEMPO_MAX_MS = 240000; // corte de seguridad (alcanza para engranajes con reducción)
 const uint32_t GRACIA_MS = 6000;       // al arrancar, el carro tiene 25 mm de juego
-const uint32_t QUIETO_MS = 2500;       // sin cambio de distancia = frenada
+const uint32_t QUIETO_MS = 2000;       // sin avance = frenada
 const int PWM_ARRANQUE = 140;          // arranca con fuerza para vencer el rozamiento
 const int TOL_MM = 15;
 const int MAX_REINTENTOS = 3;
@@ -350,7 +350,10 @@ void controlMotor() {
   int mm = leerMm();
   if (mm > 0) {
     mmActual = mm;
-    if (mmRef < 0 || abs(mm - mmRef) >= 4) { mmRef = mm; tUltCambio = ahora; }
+    // Avance real: solo cuenta si supera la mejor marca en el sentido del movimiento
+    // (el ruido del láser sube y baja unos mm y antes reiniciaba el contador)
+    bool avanza = sentido < 0 ? (mm > mmRef + 6) : (mm < mmRef - 6);
+    if (mmRef < 0 || avanza) { mmRef = mm; tUltCambio = ahora; }
   }
 
   if (sentido > 0 && mm > 0 && mm <= cfg.mmAbierta) {
