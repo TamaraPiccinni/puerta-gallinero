@@ -109,6 +109,13 @@
         <label>Si es según el sol: cerrar, minutos después de la puesta <input type="number" name="margenCerrar" step="5"></label>
         <label>Si son horas fijas: abrir a las <input type="time" name="horaAbrir"></label>
         <label>Si son horas fijas: cerrar a las <input type="time" name="horaCerrar"></label>
+        <h3>Tiempos de la puerta</h3>
+        <p class="suave chico">Con la puerta cerrada tocá Abrir ahora y, cuando llegue arriba, Parar. En el historial aparecen los segundos: ponelos en "Segundos para abrir". Lo mismo al cerrar.</p>
+        <label>Segundos para abrir <input type="number" name="segundosAbrir" min="0" max="300" step="0.5"></label>
+        <label>Segundos para cerrar (0 = abrir + 1) <input type="number" name="segundosCerrar2" min="0" max="300" step="0.5"></label>
+        <div class="en-linea"><button type="button" class="boton" data-accion="marcarCerrada">Está cerrada</button><button type="button" class="boton" data-accion="marcarAbierta">Está abierta</button></div>
+        <p class="suave chico">Si moviste la puerta a mano, tocá cómo quedó para que el ESP32 lo sepa.</p>
+        <label class="interruptor"><input type="checkbox" name="usarLaser"> Usar el láser (si está apagado, todo es por tiempo)</label>
         <h3>Calibración del láser</h3>
         <p class="suave chico">Con la puerta arriba del todo tocá "Usar medida actual" en Abierta; con la puerta abajo, en Cerrada. Distancia actual: <strong id="mmActual">—</strong> mm. <button type="button" class="enlace" data-accion="medir">Medir</button></p>
         <label>Abierta (mm) <span class="en-linea"><input type="number" name="mmAbierta"><button type="button" class="enlace" data-usar="mmAbierta">Usar medida actual</button></span></label>

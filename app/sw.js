@@ -1,5 +1,5 @@
 // Guarda la app para que abra rápido; los datos siempre vienen en vivo de Firebase.
-const CACHE = "gallinero-v5";
+const CACHE = "gallinero-v6";
 const ARCHIVOS = ["./", "index.html", "estilo.css", "app.js", "config.js", "manifest.webmanifest", "icons/icono-192.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS))));
 self.addEventListener("activate", (e) =>

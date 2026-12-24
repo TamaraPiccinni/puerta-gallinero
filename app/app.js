@@ -86,7 +86,7 @@ function pintarEstado() {
   const nombre = e.puerta || "desconocida";
   $("estadoPuerta").textContent = TEXTO_ESTADO[nombre] || nombre;
   $("estadoPuerta").className = "estado " + nombre;
-  $("posicion").textContent = e.posicion >= 0 ? `Abierta al ${e.posicion} %` : "Posición sin calibrar";
+  $("posicion").textContent = e.posicion >= 0 ? `Abierta al ${e.posicion} %${e.usaLaser === false ? " (estimado)" : ""}` : "Posición sin calibrar";
   const abierto = e.posicion >= 0 ? e.posicion : nombre === "abierta" ? 100 : 0;
   $("hoja").setAttribute("transform", `translate(0 ${-1.15 * abierto})`);
 
@@ -184,7 +184,8 @@ function pintarHistorial(datos) {
 const form = $("formConfig");
 const POR_DEFECTO = { automatico: true, margenAbrir: 0, margenCerrar: 30, mmAbierta: 80, mmCerrada: 400,
   invertir: false, usarBidon: false, usarBebedero: false, umbralBebedero: 400, camIp: "192.168.1.170",
-  modoHorario: "sol", horaAbrir: "06:00", horaCerrar: "20:00", segundosCerrar: 6, detectarObstaculo: false, cerrarPorTiempo: true, segundosBajada: 0 };
+  modoHorario: "sol", horaAbrir: "06:00", horaCerrar: "20:00", segundosCerrar: 6, detectarObstaculo: false, cerrarPorTiempo: true, segundosBajada: 0,
+  usarLaser: false, segundosAbrir: 0, segundosCerrar2: 0 };
 
 function llenarConfig(c) {
   const v = { ...POR_DEFECTO, ...c };

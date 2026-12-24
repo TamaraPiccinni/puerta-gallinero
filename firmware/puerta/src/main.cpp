@@ -80,7 +80,15 @@ struct Config {
   bool detectarObstaculo = false;  // si está apagado, baja de una hasta la medida de cerrada
   bool cerrarPorTiempo = true;     // baja durante el tiempo que tardó en subir (más preciso que el láser abajo)
   int segundosBajada = 0;          // 0 = automático (tiempo de la última apertura completa)
+  bool usarLaser = false;          // false = todo por tiempo (el láser lee mal con sol)
+  float segundosAbrir = 0;         // tiempo de subida completa (0 = sin calibrar)
+  float segundosCerrar = 0;        // tiempo de bajada completa (0 = igual que subir + 1 s)
 } cfg;
+
+// Posición estimada por tiempo: 0 = cerrada, 1 = abierta
+float posTiempo = 0;
+float posInicio = 0;
+uint32_t msObjetivo = 0;
 
 Preferences memoria;
 uint32_t msApertura = 0;     // cuánto tardó la última apertura completa
@@ -339,7 +347,19 @@ void salidaMotor(int dir) {
   digitalWrite(PIN_IN2, d < 0);
 }
 
+float posicionPorTiempo(uint32_t transcurrido) {
+  float total = sentido > 0 ? cfg.segundosAbrir : (cfg.segundosCerrar > 0 ? cfg.segundosCerrar : cfg.segundosAbrir);
+  if (total <= 0) return posTiempo;
+  float avance = transcurrido / (total * 1000.0f);
+  float p = posInicio + (sentido > 0 ? avance : -avance);
+  return constrain(p, 0.0f, 1.0f);
+}
+
 void detener(Estado nuevo) {
+  if (sentido) posTiempo = posicionPorTiempo(millis() - tInicio);
+  if (nuevo == ABIERTA) posTiempo = 1;
+  if (nuevo == CERRADA) posTiempo = 0;
+  memoria.putFloat("pos", posTiempo);
   if (nuevo == ABIERTA || nuevo == CERRADA) memoria.putUChar("estado", (uint8_t)nuevo);
   else memoria.putUChar("estado", (uint8_t)DETENIDA);
   PWM_ESCRIBIR(0);
@@ -359,9 +379,21 @@ void arrancar(int dir) {
     detener(DETENIDA);
     delay(300);
   }
-  if (!laserEncender()) {
+  if (cfg.usarLaser && !laserEncender()) {
     alerta("El laser no responde: la puerta no se mueve por seguridad.");
     return;
+  }
+  posInicio = posTiempo;
+  msObjetivo = 0;
+  if (!cfg.usarLaser) {
+    if (dir > 0 && cfg.segundosAbrir > 0)
+      msObjetivo = (uint32_t)((1.0f - posTiempo) * cfg.segundosAbrir * 1000);
+    if (dir < 0) {
+      float t = cfg.segundosCerrar > 0 ? cfg.segundosCerrar : (cfg.segundosAbrir > 0 ? cfg.segundosAbrir + 1 : 0);
+      if (t > 0) msObjetivo = (uint32_t)(posTiempo * t * 1000) + 800;  // un poco más para que apoye
+    }
+    if (msObjetivo == 0 && cfg.segundosAbrir <= 0)
+      registrar("Sin calibrar: toca Parar cuando llegue y anota los segundos");
   }
   sentido = dir;
   pwm = PWM_ARRANQUE;
@@ -389,6 +421,23 @@ void arrancar(int dir) {
 void controlMotor() {
   if (!sentido) return;
   uint32_t ahora = millis();
+
+  if (!cfg.usarLaser) {  // ---- modo por tiempo ----
+    if (pwm < 255 && ahora - tPaso >= 10) { tPaso = ahora; pwm = min(255, pwm + 5); PWM_ESCRIBIR(pwm); }
+    if (msObjetivo > 0 && ahora - tInicio >= msObjetivo) {
+      bool sube = sentido > 0;
+      detener(sube ? ABIERTA : CERRADA);
+      reintentos = 0;
+      cerrarPendiente = false;
+      registrar(sube ? "Puerta abierta" : "Puerta cerrada");
+      return;
+    }
+    if (ahora - tInicio > 120000UL) {  // sin calibrar o algo raro: no más de 2 minutos
+      detener(TRABADA);
+      alerta("El motor anduvo 2 minutos y se corto. Calibra los tiempos en Ajustes.");
+    }
+    return;
+  }
 
   if (pwm < 255 && ahora - tPaso >= 10) {  // arranque suave
     tPaso = ahora;
@@ -683,6 +732,9 @@ void leerConfig() {
   if (sscanf(d["horaAbrir"] | "", "%d:%d", &h1, &m1) == 2) cfg.fijoAbrir = h1 * 60 + m1;
   if (sscanf(d["horaCerrar"] | "", "%d:%d", &h2, &m2) == 2) cfg.fijoCerrar = h2 * 60 + m2;
   cfg.detectarObstaculo = d["detectarObstaculo"] | cfg.detectarObstaculo;
+  cfg.usarLaser = d["usarLaser"] | cfg.usarLaser;
+  cfg.segundosAbrir = constrain((float)(d["segundosAbrir"] | cfg.segundosAbrir), 0.0f, 300.0f);
+  cfg.segundosCerrar = constrain((float)(d["segundosCerrar2"] | cfg.segundosCerrar), 0.0f, 300.0f);
   cfg.cerrarPorTiempo = d["cerrarPorTiempo"] | cfg.cerrarPorTiempo;
   cfg.segundosBajada = constrain((int)(d["segundosBajada"] | cfg.segundosBajada), 0, 300);
   cfg.segundosCerrar = constrain((int)(d["segundosCerrar"] | cfg.segundosCerrar), 2, 15);
@@ -701,8 +753,16 @@ void revisarComando() {
   else if (accion == "cerrar") cerrar("Cierre desde la app");
   else if (accion == "forzarCierre") { cerrar("Cierre forzado desde la app"); forzado = true; }
   else if (accion == "parar") {
-    if (sentido) { cerrarPendiente = false; detener(DETENIDA); registrar("Parada desde la app"); }
+    if (sentido) {
+      float seg = (millis() - tInicio) / 1000.0f;
+      bool subia = sentido > 0;
+      cerrarPendiente = false;
+      detener(DETENIDA);
+      registrar(String("Parada desde la app a los ") + String(seg, 1) + " s " + (subia ? "subiendo" : "bajando"));
+    }
   } else if (accion == "foto") subirFoto();
+  else if (accion == "marcarCerrada") { posTiempo = 0; detener(CERRADA); registrar("Marcada como cerrada"); }
+  else if (accion == "marcarAbierta") { posTiempo = 1; detener(ABIERTA); registrar("Marcada como abierta"); }
   else if (accion == "medir") { mmActual = medirPosicion(); publicarPronto = true; }
   else if (accion == "probarAviso") alerta("Prueba de aviso desde la app.");
   else if (accion == "reiniciar") { registrar("Reinicio desde la app"); delay(500); ESP.restart(); }
@@ -712,7 +772,8 @@ void publicar() {
   JsonDocument d;
   d["puerta"] = NOMBRE_ESTADO[estado];
   d["mm"] = mmActual;
-  d["posicion"] = estado == CERRADA ? 0 : estado == ABIERTA ? 100 : posicionPct();
+  d["posicion"] = estado == CERRADA ? 0 : estado == ABIERTA ? 100 : (cfg.usarLaser ? posicionPct() : (int)lround(posTiempo * 100));
+  d["usaLaser"] = cfg.usarLaser;
   d["bidon"] = bidon;
   d["bebedero"] = bebedero;
   d["bateria"] = bateria > 1 ? round(bateria * 100) / 100.0 : -1;
@@ -790,7 +851,9 @@ void setup() {
   leerConfig();
   estado = estadoPorPosicion(mmActual);
   {
+    posTiempo = memoria.getFloat("pos", 0);
     Estado guardado = (Estado)memoria.getUChar("estado", (uint8_t)DESCONOCIDA);
+    if (!cfg.usarLaser) estado = guardado;  // sin láser: manda lo guardado
     if ((estado == DETENIDA || estado == DESCONOCIDA) && (guardado == ABIERTA || guardado == CERRADA)) {
       estado = guardado;  // el láser puede leer mal con sol; confío en cómo quedó la última vez
       Serial.printf("Estado guardado: %s\n", NOMBRE_ESTADO[estado]);
