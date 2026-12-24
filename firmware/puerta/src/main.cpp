@@ -45,7 +45,7 @@ const uint32_t TIEMPO_MAX_MS = 240000; // corte de seguridad (alcanza para engra
 const uint32_t GRACIA_MS = 6000;       // al arrancar, el carro tiene 25 mm de juego
 const uint32_t QUIETO_MS = 2000;       // sin avance = frenada
 const int PWM_ARRANQUE = 140;          // arranca con fuerza para vencer el rozamiento
-const int TOL_MM = 15;
+const int TOL_MM = 10;  // margen para considerar que apoyó en el umbral
 const int MAX_REINTENTOS = 3;
 
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
@@ -359,14 +359,6 @@ void controlMotor() {
   if (sentido > 0 && mm > 0 && mm <= cfg.mmAbierta) {
     detener(ABIERTA);
     registrar("Puerta abierta");
-    return;
-  }
-
-  if (sentido < 0 && mm > 0 && mm >= cfg.mmCerrada) {  // llegó a la medida de cerrada
-    detener(CERRADA);
-    reintentos = 0;
-    cerrarPendiente = false;
-    registrar("Puerta cerrada");
     return;
   }
 
