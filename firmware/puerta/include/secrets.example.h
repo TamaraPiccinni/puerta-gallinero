@@ -28,3 +28,6 @@
 // Avisos por Telegram (dejar vacío "" para no usarlos)
 #define TG_TOKEN      ""
 #define TG_CHAT_ID    ""
+
+// Clave para actualizar el firmware por WiFi (la misma va en secrets.ini)
+#define OTA_PASS      "otra_clave_para_actualizar"

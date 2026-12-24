@@ -6,3 +6,4 @@ build/
 *.zip
 firmware/puerta/include/secrets.h
 .firebase/
+firmware/puerta/secrets.ini

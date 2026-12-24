@@ -21,6 +21,7 @@
 #include <math.h>
 #include "mbedtls/base64.h"
 #include <Preferences.h>
+#include <ArduinoOTA.h>
 #include <ThreeWire.h>
 #include <RtcDS1302.h>
 #include <sys/time.h>
@@ -775,6 +776,10 @@ void setup() {
   Serial.println(WiFi.status() == WL_CONNECTED ? "WiFi conectado: " + WiFi.localIP().toString() : String("Sin WiFi, sigo igual"));
 
   sntp_set_time_sync_notification_cb(alSincronizarNtp);
+  ArduinoOTA.setHostname("gallinero");
+  ArduinoOTA.setPassword(OTA_PASS);  // en secrets.h
+  ArduinoOTA.onStart([]() { salidaMotor(0); PWM_ESCRIBIR(0); });  // por seguridad, motor quieto
+  ArduinoOTA.begin();
   configTzTime("<-03>3", "pool.ntp.org", "time.google.com");
   setenv("TZ", "<-03>3", 1);
   tzset();
@@ -792,6 +797,7 @@ void setup() {
 }
 
 void loop() {
+  ArduinoOTA.handle();  // actualizaciones por WiFi
   controlMotor();
   revisarBoton();
   uint32_t ahora = millis();
