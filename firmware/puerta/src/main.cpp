@@ -359,6 +359,14 @@ void controlMotor() {
     return;
   }
 
+  if (sentido < 0 && mm > 0 && mm >= cfg.mmCerrada) {  // llegó a la medida de cerrada
+    detener(CERRADA);
+    reintentos = 0;
+    cerrarPendiente = false;
+    registrar("Puerta cerrada");
+    return;
+  }
+
   if (ahora - tInicio > TIEMPO_MAX_MS) {
     detener(TRABADA);
     alerta("La puerta tardo demasiado y se corto el motor. Revisa el mecanismo.");
