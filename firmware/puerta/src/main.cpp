@@ -27,6 +27,9 @@
 #include <sys/time.h>
 #include "esp_sntp.h"
 #include "secrets.h"
+#ifndef OTA_PASS
+#error "Falta OTA_PASS en secrets.h (ver secrets.example.h)"
+#endif
 
 #define VERSION "1.0.0"
 
