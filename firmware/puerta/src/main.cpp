@@ -336,6 +336,8 @@ void salidaMotor(int dir) {
 }
 
 void detener(Estado nuevo) {
+  if (nuevo == ABIERTA || nuevo == CERRADA) memoria.putUChar("estado", (uint8_t)nuevo);
+  else memoria.putUChar("estado", (uint8_t)DETENIDA);
   PWM_ESCRIBIR(0);
   salidaMotor(0);
   sentido = 0;
@@ -706,7 +708,7 @@ void publicar() {
   JsonDocument d;
   d["puerta"] = NOMBRE_ESTADO[estado];
   d["mm"] = mmActual;
-  d["posicion"] = posicionPct();
+  d["posicion"] = estado == CERRADA ? 0 : estado == ABIERTA ? 100 : posicionPct();
   d["bidon"] = bidon;
   d["bebedero"] = bebedero;
   d["bateria"] = bateria > 1 ? round(bateria * 100) / 100.0 : -1;
@@ -779,6 +781,13 @@ void setup() {
   fbCli.setInsecure();
   leerConfig();
   estado = estadoPorPosicion(mmActual);
+  {
+    Estado guardado = (Estado)memoria.getUChar("estado", (uint8_t)DESCONOCIDA);
+    if ((estado == DETENIDA || estado == DESCONOCIDA) && (guardado == ABIERTA || guardado == CERRADA)) {
+      estado = guardado;  // el láser puede leer mal con sol; confío en cómo quedó la última vez
+      Serial.printf("Estado guardado: %s\n", NOMBRE_ESTADO[estado]);
+    }
+  }
   registrar("Encendido (version " VERSION ")");
 }
 
